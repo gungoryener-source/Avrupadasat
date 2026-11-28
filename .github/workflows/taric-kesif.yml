@@ -10,4 +10,5 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - run: python3 scripts/taric/explore.py 3
+      - run: pip install openpyxl==3.1.5
+      - run: python3 scripts/taric/explore.py
