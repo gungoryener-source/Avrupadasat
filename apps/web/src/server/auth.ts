@@ -16,6 +16,15 @@ import { generateSecret, matchTotpStep } from "./totp";
  * TOTP doğrulaması + tekrar kullanım engeli: kabul edilen adım kaydedilir,
  * aynı veya daha eski adım bir daha kabul edilmez (koşullu güncelleme ile yarışsız).
  */
+/**
+ * İki adımlı doğrulama kapalı mı? Yalnız demo ortamında (DEMO_ENVIRONMENT=1) ve AUTH_2FA_OFF=1
+ * ile kapatılabilir; gerçek ortamda bu değişkenler unutulsa bile 2FA zorunlu kalır.
+ * Kapalıyken giriş yalnız e-posta + şifre ile yapılır; kurulu 2FA kodları sorulmaz.
+ */
+export function twoFactorOff(): boolean {
+  return process.env.AUTH_2FA_OFF === "1" && process.env.DEMO_ENVIRONMENT === "1";
+}
+
 export async function consumeTotp(
   userId: string,
   secretEnc: string,
@@ -79,7 +88,8 @@ export async function login(
   if (user.disabledAt) return { ok: false, reason: "disabled" };
 
   const role = await primaryRole(user.id, user.staffRole);
-  const has2fa = Boolean(user.twoFactorEnabledAt && user.twoFactorSecretEnc);
+  const off = twoFactorOff();
+  const has2fa = !off && Boolean(user.twoFactorEnabledAt && user.twoFactorSecretEnc);
   const token = randomToken();
   await db().$transaction([
     db().user.update({
@@ -108,7 +118,7 @@ export async function login(
     ok: true,
     token,
     needsTwoFactor: has2fa,
-    needsTwoFactorSetup: !has2fa && role !== null && requiresTwoFactor(role),
+    needsTwoFactorSetup: !off && !has2fa && role !== null && requiresTwoFactor(role),
   };
 }
 
@@ -171,7 +181,8 @@ export async function readSession(token: string | undefined | null): Promise<Ses
     userId: u.id,
     email: u.email,
     name: u.name,
-    twoFactorPassed: s.twoFactorPassed,
+    // 2FA kapalıyken kod beklenen eski oturumlar da geçerli sayılır
+    twoFactorPassed: s.twoFactorPassed || twoFactorOff(),
     twoFactorEnabled: Boolean(u.twoFactorEnabledAt),
     actor,
   };

@@ -11,7 +11,7 @@
  *   TODO(verify): Saklama süreleri ve anonimleştirme kapsamı avukatla doğrulanmalı.
  */
 import { audit } from "./audit";
-import { consumeTotp } from "./auth";
+import { consumeTotp, twoFactorOff } from "./auth";
 import { db } from "./db";
 import { emit } from "./outbox";
 import { verifyPassword } from "./password";
@@ -43,7 +43,7 @@ export async function deleteOwnAccount(
   if (!(await verifyPassword(user.passwordHash, input.password))) {
     return { ok: false, reason: DELETE_ERRORS.creds };
   }
-  if (user.twoFactorEnabledAt && user.twoFactorSecretEnc) {
+  if (user.twoFactorEnabledAt && user.twoFactorSecretEnc && !twoFactorOff()) {
     const ok = await consumeTotp(
       user.id,
       user.twoFactorSecretEnc,

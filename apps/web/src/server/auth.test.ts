@@ -78,6 +78,29 @@ describe.skipIf(!process.env.DATABASE_URL)("kimlik doğrulama", () => {
     expect((await readSession(fresh))?.twoFactorPassed).toBe(true);
   });
 
+  it("demo ortamında 2FA kapatılabilir; gerçek ortamda tek değişken yetmez", async () => {
+    const env = { off: process.env.AUTH_2FA_OFF, demo: process.env.DEMO_ENVIRONMENT };
+    try {
+      process.env.AUTH_2FA_OFF = "1";
+      delete process.env.DEMO_ENVIRONMENT;
+      const strict = await login(email, PW, nextIp());
+      expect(strict).toMatchObject({ ok: true, needsTwoFactor: true });
+
+      process.env.DEMO_ENVIRONMENT = "1";
+      const r = await login(email, PW, nextIp());
+      expect(r).toMatchObject({ ok: true, needsTwoFactor: false, needsTwoFactorSetup: false });
+      if (!r.ok || !strict.ok) return;
+      expect((await readSession(r.token))?.twoFactorPassed).toBe(true);
+      // Kod bekleyen eski oturum da geçerli sayılır
+      expect((await readSession(strict.token))?.twoFactorPassed).toBe(true);
+    } finally {
+      if (env.off === undefined) delete process.env.AUTH_2FA_OFF;
+      else process.env.AUTH_2FA_OFF = env.off;
+      if (env.demo === undefined) delete process.env.DEMO_ENVIRONMENT;
+      else process.env.DEMO_ENVIRONMENT = env.demo;
+    }
+  });
+
   it("aynı 2FA kodu ikinci kez kullanılamaz (tekrar oynatma koruması)", async () => {
     const u = await db().user.findUniqueOrThrow({ where: { id: userId } });
     const secret = decryptField(u.twoFactorSecretEnc!);
