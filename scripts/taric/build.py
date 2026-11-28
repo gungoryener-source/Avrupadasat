@@ -176,7 +176,7 @@ def main():
         hier = int(r.get("Hier. Pos.") or 10)
         dashes = s(r.get("Indent")).count("-")
         depth = 0 if hier <= 2 else 1 + dashes
-        desc = re.sub(r"!\d!|!o!|!x!", " ", s(r.get("Description")))
+        desc = re.sub(r"!\d!|!o!|!x!|\|", " ", s(r.get("Description")))
         desc = re.sub(r"\s+", " ", desc).strip()
         chapters.setdefault(code[:2], {"n": [], "m": []})["n"].append(
             [code, suffix, depth, 1 if leaf.get(full) else 0, desc])

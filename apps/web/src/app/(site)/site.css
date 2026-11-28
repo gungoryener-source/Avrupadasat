@@ -2464,3 +2464,137 @@
 .site #tarife .checklist a {
   font-weight: 600;
 }
+.site .tl-wrap {
+  display: grid;
+  gap: 18px;
+  max-width: 920px;
+}
+.site .tl-row {
+  display: flex;
+  gap: 10px;
+}
+.site .tl-row input {
+  flex: 1;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+.site .tl-codes {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: grid;
+  gap: 4px;
+}
+.site .tl-codes button {
+  all: unset;
+  cursor: pointer;
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  line-height: 1.45;
+}
+.site .tl-codes button:hover,
+.site .tl-codes button:focus-visible {
+  background: var(--p-soft);
+  outline: none;
+}
+.site .tl-codes .mono {
+  color: var(--p);
+  font-weight: 600;
+  margin-right: 6px;
+}
+.site .tl-result h2 {
+  font-size: 20px;
+  margin: 4px 0 16px;
+  line-height: 1.35;
+}
+.site .tl-result h2 .mono {
+  color: var(--p);
+  margin-right: 6px;
+}
+.site .tl-path {
+  font-size: 13px;
+  margin: 0;
+}
+.site .tl-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 40px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+.site .tl-k {
+  font-size: 13px;
+  color: var(--mute);
+}
+.site .tl-v {
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--navy);
+}
+.site .tl-v2 {
+  font-size: 24px;
+  color: var(--mute);
+}
+.site .tl-basis {
+  font-size: 13px;
+}
+.site .tl-group h3 {
+  font-size: 15px;
+  margin: 22px 0 8px;
+}
+.site .tl-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.site .tl-list > li {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.site .tl-li-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.site .tl-duty {
+  font-weight: 600;
+  color: var(--navy);
+}
+.site .tl-li-sub {
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+.site .tl-certs {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.site .tl-certs .mono {
+  font-weight: 600;
+}
+.site .tl-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-weight: 600;
+}
+.site .tl-src {
+  font-size: 12px;
+  margin-bottom: 0;
+}
+@media (max-width: 560px) {
+  .site .tl-row {
+    flex-direction: column;
+  }
+  .site .tl-v {
+    font-size: 28px;
+  }
+}

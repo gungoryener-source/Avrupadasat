@@ -26,8 +26,9 @@ export default function WizardPage() {
         <div className="k">Gümrük</div>
         <h2>Tarife numarasıyla ithalat sorgusu</h2>
         <p className="lead" style={{ marginBottom: 20 }}>
-          Ürününüzün Türkiye&apos;den Almanya&apos;ya ithalatında geçerli vergi, belge ve şartları
-          AB&apos;nin resmî kaynaklarında tek tıkla görün.
+          Ürününüzün Türkiye&apos;den Almanya&apos;ya ithalatında geçerli gümrük vergisini, Gümrük
+          Birliği durumunu, anti-damping önlemlerini ve istenen belgeleri AB&apos;nin resmî TARIC
+          verisinden görün.
         </p>
         <TariffLookup />
       </div>

@@ -28,7 +28,11 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ["@avrupadasat/core", "@avrupadasat/ui", "@avrupadasat/db"],
   serverExternalPackages: ["@node-rs/argon2", "pg", "@prisma/adapter-pg"],
-  outputFileTracingIncludes: { "/**": ["./assets/fonts/**"] },
+  outputFileTracingIncludes: {
+    "/**": ["./assets/fonts/**"],
+    // TARIC verisi yalnız tarife sorgusu işlevine eklenir (diğer işlevler şişmesin)
+    "/api/tarife": ["./data/taric/**"],
+  },
   async headers() {
     return [
       {

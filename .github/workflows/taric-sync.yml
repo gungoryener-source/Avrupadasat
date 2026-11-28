@@ -6,9 +6,6 @@ on:
   schedule:
     - cron: "17 6 3 * *" # her ayın 3'ü (veri ayın ilk iş gününde yayımlanır)
   workflow_dispatch:
-  push:
-    branches: [gumruk-sorgu]
-    paths: ["scripts/taric/**", ".github/workflows/taric-sync.yml"]
 
 permissions:
   contents: write
@@ -35,8 +32,7 @@ jobs:
           name: taric-data
           path: apps/web/data/taric
           retention-days: 14
-      - name: Değişiklik varsa çekme isteği aç (yalnız zamanlanmış/elle çalıştırmada)
-        if: github.event_name != 'push'
+      - name: Değişiklik varsa çekme isteği aç
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
