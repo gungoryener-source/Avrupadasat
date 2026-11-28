@@ -2456,3 +2456,11 @@
     margin-top: 12px;
   }
 }
+.site .note.warn {
+  background: #fff8e6;
+  border-left-color: #b86e00;
+  color: #5a3800;
+}
+.site #tarife .checklist a {
+  font-weight: 600;
+}

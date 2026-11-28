@@ -1,10 +1,11 @@
 import { SitePage } from "@/components/site/SiteChrome";
+import { TariffLookup } from "@/components/site/TariffLookup";
 import { Wizard } from "@/components/site/Wizard";
 
 export const metadata = {
   title: "Ürünüm Avrupa'ya Uygun mu? Ücretsiz Ön Kontrol",
   description:
-    "6 soruda ürününüz için Almanya'da gereken kayıt ve belgelerin ön listesi: CE, ürün güvenliği, ambalaj kaydı, WEEE, KDV, gıda etiketi.",
+    "6 soruda ürününüz için Almanya'da gereken kayıt ve belgelerin ön listesi; tarife numarasıyla gümrük vergisi ve ithalat şartları için resmî AB sorgusu.",
   alternates: { canonical: "/urunum-avrupaya-uygun-mu" },
 };
 
@@ -20,6 +21,15 @@ export default function WizardPage() {
       </div>
       <div className="wrap" style={{ paddingBottom: 40 }}>
         <Wizard />
+      </div>
+      <div className="wrap" id="tarife" style={{ paddingBottom: 56 }}>
+        <div className="k">Gümrük</div>
+        <h2>Tarife numarasıyla ithalat sorgusu</h2>
+        <p className="lead" style={{ marginBottom: 20 }}>
+          Ürününüzün Türkiye&apos;den Almanya&apos;ya ithalatında geçerli vergi, belge ve şartları
+          AB&apos;nin resmî kaynaklarında tek tıkla görün.
+        </p>
+        <TariffLookup />
       </div>
     </SitePage>
   );

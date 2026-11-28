@@ -101,6 +101,15 @@ export default async function ProductPage({
         </div>
         <div className="grid" style={{ alignContent: "start" }}>
           <LabelCard id={item.id} code={item.labelCode} />
+          <Card title="Gümrük sorgusu">
+            <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+              Ürünün tarife numarasıyla (GTİP) Türkiye&apos;den Almanya&apos;ya ithalatta geçerli
+              gümrük vergisini, belgeleri ve ürün şartlarını AB&apos;nin resmî kaynaklarında görün.
+            </p>
+            <Link className="btn btn-o btn-sm" href="/urunum-avrupaya-uygun-mu#tarife">
+              Tarife numarasıyla sorgula
+            </Link>
+          </Card>
           <Card title="Ürün görseli">
             {item.imageKey ? (
               // eslint-disable-next-line @next/next/no-img-element -- yetkili rota
