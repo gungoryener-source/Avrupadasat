@@ -3,7 +3,7 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { can, CLIENT_ROLES, STAFF_ROLES, type Permission } from "@avrupadasat/core/roles";
-import { readSession, type SessionInfo } from "./auth";
+import { readSession, twoFactorOff, type SessionInfo } from "./auth";
 import { env, SESSION_COOKIE, SESSION_DAYS } from "./env";
 
 export async function clientIp(): Promise<string | null> {
@@ -50,7 +50,7 @@ export async function requireStaff(permission?: Permission, next = "/admin") {
   const s = await requireFull(next);
   const actor = s.actor!;
   if (!STAFF_ROLES.includes(actor.role) && actor.role !== "PARTNER") redirect("/panel");
-  if (!s.twoFactorEnabled) redirect("/hesap/2fa");
+  if (!s.twoFactorEnabled && !twoFactorOff()) redirect("/hesap/2fa");
   if (permission && !can(actor.role, permission)) redirect("/admin?hata=yetki");
   return { ...s, actor };
 }
@@ -60,7 +60,8 @@ export async function requireClient(permission?: Permission, next = "/panel") {
   const s = await requireFull(next);
   const actor = s.actor!;
   if (!CLIENT_ROLES.includes(actor.role) || !actor.tenantId) redirect("/admin");
-  if (actor.role === "CLIENT_OWNER" && !s.twoFactorEnabled) redirect("/hesap/2fa");
+  if (actor.role === "CLIENT_OWNER" && !s.twoFactorEnabled && !twoFactorOff())
+    redirect("/hesap/2fa");
   if (permission && !can(actor.role, permission)) redirect("/panel?hata=yetki");
   return { ...s, actor: { ...actor, tenantId: actor.tenantId! } };
 }

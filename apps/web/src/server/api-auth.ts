@@ -4,7 +4,7 @@
  */
 import { CLIENT_ROLES, type Actor, type Role } from "@avrupadasat/core/roles";
 import { audit } from "./audit";
-import { consumeTotp } from "./auth";
+import { consumeTotp, twoFactorOff } from "./auth";
 import { db } from "./db";
 import { verifyPassword } from "./password";
 import { hit } from "./rate-limit";
@@ -45,7 +45,7 @@ export async function apiLogin(
   }
   if (user.staffRole || user.memberships.length === 0)
     return { ok: false, status: 403, error: "Mobil uygulama müşteri hesapları içindir" };
-  if (user.twoFactorEnabledAt && user.twoFactorSecretEnc) {
+  if (user.twoFactorEnabledAt && user.twoFactorSecretEnc && !twoFactorOff()) {
     if (!code) return { ok: false, status: 401, error: "2FA kodu gerekli" };
     if (
       !(await hit(`api-2fa:${user.id}`, 6, 300)) ||

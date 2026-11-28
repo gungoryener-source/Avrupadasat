@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { twoFactorOff } from "@/server/auth";
 import { db } from "@/server/db";
 import { requireClient } from "@/server/session";
 import { DeleteAccountForm } from "./DeleteForm";
@@ -48,7 +49,7 @@ export default async function AccountPage() {
           sayfasından başka bir yetkili davet etmeniz önerilir.
         </p>
       )}
-      <DeleteAccountForm needsCode={Boolean(user.twoFactorEnabledAt)} />
+      <DeleteAccountForm needsCode={Boolean(user.twoFactorEnabledAt) && !twoFactorOff()} />
     </>
   );
 }
