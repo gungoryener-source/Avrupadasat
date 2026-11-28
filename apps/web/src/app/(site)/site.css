@@ -133,9 +133,8 @@
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(247, 249, 252, 0.82);
-  backdrop-filter: saturate(180%) blur(14px);
-  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  /* Opak: mobilde kaydırılan içerik başlığın altından görünmesin */
+  background: #f7f9fc;
   border-bottom: 1px solid rgba(231, 236, 243, 0.9);
 }
 .site-header__in {
@@ -2597,4 +2596,33 @@
   .site .tl-v {
     font-size: 28px;
   }
+}
+
+/* Seçim düğmeleri ve onay kutuları metin alanı kuralından (tam genişlik, 48px) etkilenmesin */
+.site .field input[type="radio"],
+.site .field input[type="checkbox"],
+.site .check input[type="radio"],
+.site .check input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 0;
+  padding: 0;
+  margin: 1px 0 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  flex: none;
+  accent-color: var(--p);
+}
+.site .field .row .check {
+  align-items: center;
+  padding: 8px 12px 8px 0;
+  min-height: 44px;
+  cursor: pointer;
+}
+.site .field .row .check span {
+  color: var(--ink);
+  font-size: 15px;
 }
