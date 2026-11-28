@@ -1,0 +1,4 @@
+# expo prebuild çıktısı (CI'da üretilir)
+/android
+/ios
+/.expo
