@@ -1,0 +1,13 @@
+name: TARIC keşif (geçici)
+on:
+  push:
+    branches: [taric-kesif]
+permissions:
+  contents: read
+jobs:
+  explore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/taric/explore.py 3
