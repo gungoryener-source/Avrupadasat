@@ -98,7 +98,13 @@ def d(v):
         return None
     if isinstance(v, (dt.date, dt.datetime)):
         return v.date() if isinstance(v, dt.datetime) else v
-    return dt.datetime.strptime(str(v).strip(), "%d-%m-%Y").date()
+    t = str(v).strip()
+    for fmt in ("%d-%m-%Y", "%d%m%Y", "%Y-%m-%d", "%d/%m/%Y", "%d.%m.%Y"):
+        try:
+            return dt.datetime.strptime(t, fmt).date()
+        except ValueError:
+            pass
+    raise SystemExit(f"Tanınmayan tarih biçimi: {t!r}")
 
 
 def s(v):
