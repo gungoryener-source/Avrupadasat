@@ -1,0 +1,57 @@
+name: TARIC verisi
+
+# Avrupa Komisyonu'nun aylık TARIC verisini (CIRCABC) indirir, Türkiye menşeli sorgular için
+# apps/web/data/taric altına dönüştürür; değişiklik varsa çekme isteği açar.
+on:
+  schedule:
+    - cron: "17 6 3 * *" # her ayın 3'ü (veri ayın ilk iş gününde yayımlanır)
+  workflow_dispatch:
+  push:
+    branches: [gumruk-sorgu]
+    paths: ["scripts/taric/**", ".github/workflows/taric-sync.yml"]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: taric-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: TARIC indir ve dönüştür
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install openpyxl==3.1.5
+      - run: python3 scripts/taric/build.py apps/web/data/taric
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taric-data
+          path: apps/web/data/taric
+          retention-days: 14
+      - name: Değişiklik varsa çekme isteği aç (yalnız zamanlanmış/elle çalıştırmada)
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- apps/web/data/taric && [ -z "$(git status --porcelain apps/web/data/taric)" ]; then
+            echo "TARIC verisinde değişiklik yok"; exit 0
+          fi
+          folder=$(python3 -c "import json;print(json.load(open('apps/web/data/taric/meta.json'))['folder'])")
+          branch="taric/$(date +%Y-%m)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add apps/web/data/taric
+          git commit -m "TARIC verisi güncellendi ($folder)"
+          git push -f origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "TARIC verisi: $folder" \
+            --body "Avrupa Komisyonu TARIC aylık verisi ($folder), Türkiye menşeli sorgular için dönüştürüldü. Kaynak: CIRCABC 'TARIC and Quota data and information' (Komisyon Kararı 2011/833/EU)." \
+            || echo "Çekme isteği zaten açık"
