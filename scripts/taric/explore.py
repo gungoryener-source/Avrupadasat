@@ -42,4 +42,11 @@ def walk(nid, depth, maxdepth, maxitems):
     if len(kids) > maxitems:
         print("  " * depth + f"... (+{len(kids) - maxitems})")
 
-walk(lib, 0, int(sys.argv[1]) if len(sys.argv) > 1 else 3, 30)
+top = children(lib)
+for n in top:
+    show(n, 0)
+for n in top:
+    if "Archive" in n["name"] or "folder" not in n.get("type", ""):
+        continue
+    print("\n##", n["name"])
+    walk(n["id"], 1, 3, 12)
