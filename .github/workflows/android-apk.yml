@@ -1,0 +1,60 @@
+name: Android APK
+
+# Mobil uygulamayı (apps/mobile) Expo hesabı gerektirmeden derler ve APK'yı yapıt olarak yükler.
+# Site adresi depo değişkeni MOBILE_SITE_URL ile değiştirilebilir (varsayılan: demo).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["apps/mobile/**", ".github/workflows/android-apk.yml"]
+  pull_request:
+    paths: ["apps/mobile/**", ".github/workflows/android-apk.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: APK derle
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_SITE_URL: ${{ vars.MOBILE_SITE_URL || 'https://avrupadasat-demo.vercel.app' }}
+      CI: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Tip denetimi ve testler
+        working-directory: apps/mobile
+        run: pnpm typecheck && pnpm test
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android projesini üret
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: APK derle
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+      - name: APK adını sürümle
+        working-directory: apps/mobile
+        run: |
+          v=$(node -p "require('./app.json').expo.version")
+          cp android/app/build/outputs/apk/release/app-release.apk "avrupadasat-$v-${GITHUB_SHA::7}.apk"
+          ls -la *.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: avrupadasat-android-apk
+          path: apps/mobile/avrupadasat-*.apk
+          retention-days: 30
