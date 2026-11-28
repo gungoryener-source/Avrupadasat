@@ -7,11 +7,11 @@ def dl(fid):
     with urllib.request.urlopen(req, timeout=300) as r:
         return openpyxl.load_workbook(io.BytesIO(r.read()), read_only=True, data_only=True).active
 
-comp = dl("e8a814f1-7ca2-4c0b-a34a-b8d82d0eeeeb")
-rows = list(comp.iter_rows(values_only=True))
+comp = None  # dl("e8a814f1-7ca2-4c0b-a34a-b8d82d0eeeeb")
+rows = [("h",)]
 print("COMP HEADER", rows[0])
-tr_groups = set()
-for r in rows[1:]:
+tr_groups = {"1005","1008","1011","1014","1016","2400","2500","5001","5005","5008","5009"}
+for r in []:
     t = " | ".join("" if c is None else str(c) for c in r)
     if "| TR |" in f"| {t} |":
         tr_groups.add(r[0])
@@ -31,7 +31,7 @@ for i, r in enumerate(duties.iter_rows(values_only=True)):
         if len(samples[(origin, r[11])]) < 4:
             samples[(origin, r[11])].append(r)
     code = str(r[0])
-    if code in ("6300000000", "6302000000", "6302100000", "6302210000", "6302219000") and origin in ("TR", "1011") | tr_groups:
+    if code in ("6300000000", "6302000000", "6302100000", "6302210000", "6302219000") and origin in ({"TR", "1011"} | tr_groups):
         print("ANC", r)
 print("\nTR/TR-group measure types:")
 for k, v in by_type.most_common(40):
