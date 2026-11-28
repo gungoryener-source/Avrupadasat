@@ -18,6 +18,7 @@ import {
   shipOrder,
   syncOrders,
 } from "../src/server/orders";
+import { DEMO_ACCOUNTS } from "../src/server/demo-accounts";
 import { hashPassword } from "../src/server/password";
 import { advanceStage, createAsn, importCatalog, receiveShipment } from "../src/server/shipments";
 
@@ -40,8 +41,8 @@ export const DEMO = {
   password: process.env.DEMO_PASSWORD ?? `Demo-${randomBytes(6).toString("hex")}!`,
   adminSecret: process.env.DEMO_ADMIN_TOTP ?? randomTotpSecret(),
   ownerSecret: process.env.DEMO_OWNER_TOTP ?? randomTotpSecret(),
-  admin: "demo-yonetici@avrupadasat.local",
-  owner: "zeynep@yildiztekstil.demo",
+  admin: DEMO_ACCOUNTS.admin,
+  owner: DEMO_ACCOUNTS.owner,
 };
 
 /** GTIN-13 kontrol hanesi */

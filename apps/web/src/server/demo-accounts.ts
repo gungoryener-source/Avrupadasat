@@ -1,0 +1,37 @@
+/**
+ * Demo hesapları (scripts/demo-data.ts bu adresleri kullanır).
+ * Giriş sayfasında gösterim yalnız demo ortamında ve 2FA kapalıyken yapılır:
+ * DEMO_ENVIRONMENT=1 + AUTH_2FA_OFF=1 + DEMO_PASSWORD tanımlı. Gerçek ortamda hiçbir şey gösterilmez.
+ */
+import { twoFactorOff } from "./auth";
+
+export const DEMO_ACCOUNTS = {
+  admin: "demo-yonetici@avrupadasat.local",
+  owner: "zeynep@yildiztekstil.demo",
+} as const;
+
+export interface DemoLogin {
+  label: string;
+  desc: string;
+  email: string;
+}
+
+export function demoLogins(): { password: string; accounts: DemoLogin[] } | null {
+  const password = process.env.DEMO_PASSWORD;
+  if (process.env.DEMO_ENVIRONMENT !== "1" || !twoFactorOff() || !password) return null;
+  return {
+    password,
+    accounts: [
+      {
+        label: "Müşteri (firma sahibi)",
+        desc: "Müşteri paneli: stok, sevkiyat, sipariş, fatura",
+        email: DEMO_ACCOUNTS.owner,
+      },
+      {
+        label: "Ekip yöneticisi",
+        desc: "Ekip paneli: müşteriler, depo, barkod, operasyon",
+        email: DEMO_ACCOUNTS.admin,
+      },
+    ],
+  };
+}

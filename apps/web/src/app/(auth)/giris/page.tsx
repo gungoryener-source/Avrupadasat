@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { demoLogins } from "@/server/demo-accounts";
+import { DemoLogins } from "../DemoLogins";
 import { LoginForm } from "../forms";
 
 export const metadata = { title: "Giriş" };
@@ -9,9 +11,11 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string; sifre?: string; hata?: string; hesap?: string }>;
 }) {
   const sp = await searchParams;
+  const demo = demoLogins();
   return (
     <>
       <h1 style={{ marginTop: 0, fontSize: 22 }}>Giriş</h1>
+      {demo && <DemoLogins {...demo} />}
       {sp.sifre === "ok" && <p className="alert-ok">Şifreniz kaydedildi. Giriş yapabilirsiniz.</p>}
       {sp.hesap === "silindi" && (
         <p className="alert-ok" role="status">
