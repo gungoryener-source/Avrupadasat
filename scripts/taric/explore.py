@@ -17,7 +17,7 @@ print("libraryId:", lib)
 def children(nid):
     out, page = [], 1
     while True:
-        d = get(f"nodes/{nid}/children?guest=true&language=en&limit=100&page={page}&order=modified_DESC&folderOnly=false&fileOnly=false")
+        d = get(f"spaces/{nid}/children?guest=true&language=en&limit=100&page={page}&order=modified_DESC&folderOnly=false&fileOnly=false")
         items = d.get("data", d if isinstance(d, list) else [])
         out += items
         total = d.get("total", len(out)) if isinstance(d, dict) else len(out)
@@ -42,21 +42,4 @@ def walk(nid, depth, maxdepth, maxitems):
     if len(kids) > maxitems:
         print("  " * depth + f"... (+{len(kids) - maxitems})")
 
-def probe(path):
-    try:
-        d = get(path)
-        print("OK", path, json.dumps(d)[:1200])
-        return True
-    except Exception as e:
-        print("XX", path, e)
-        return False
-
-for p in [
-    f"spaces/{lib}/children?guest=true&language=en&limit=50&page=1&order=modified_DESC&folderOnly=false&fileOnly=false",
-    f"spaces/{lib}/children?guest=true",
-    f"nodes/{lib}?guest=true",
-    f"spaces/{lib}?guest=true",
-    f"spaces/{lib}/files?guest=true",
-    f"spaces/{lib}/folders?guest=true",
-]:
-    probe(p)
+walk(lib, 0, int(sys.argv[1]) if len(sys.argv) > 1 else 3, 30)
