@@ -18,13 +18,14 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.request
 
 import openpyxl
 
 SVC = "https://circabc.europa.eu/service/circabc"
 GROUP = "0e5f18c2-4b2f-42e9-aed4-dfe50ae1263b"
-UA = {"User-Agent": "avrupadasat-taric-sync/1.0 (+https://github.com/gungoryener-source/Avrupadasat)"}
+UA = {"User-Agent": "Mozilla/5.0 (compatible; avrupadasat-taric-sync/1.0)"}
 OUT = sys.argv[1] if len(sys.argv) > 1 else "apps/web/data/taric"
 TODAY = dt.date.today()
 HORIZON = TODAY + dt.timedelta(days=366)
@@ -40,10 +41,23 @@ FILES = {
 }
 
 
+def fetch(url, accept, timeout):
+    """CIRCABC zaman zaman bağlantıyı yanıtsız kapatır: artan beklemeyle 5 deneme"""
+    last = None
+    for attempt in range(5):
+        try:
+            req = urllib.request.Request(url, headers={**UA, "Accept": accept})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except Exception as e:  # noqa: BLE001 — ağ hataları yeniden denenir
+            last = e
+            print(f"  yeniden deneme {attempt + 1}: {e}", flush=True)
+            time.sleep(5 * (attempt + 1))
+    raise SystemExit(f"İndirilemedi: {url}: {last}")
+
+
 def get_json(path):
-    req = urllib.request.Request(f"{SVC}/{path}", headers={**UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return json.loads(r.read().decode("utf-8"))
+    return json.loads(fetch(f"{SVC}/{path}", "application/json", 120).decode("utf-8"))
 
 
 def children(node):
@@ -69,9 +83,7 @@ def latest_folder():
 
 
 def sheet(fid):
-    req = urllib.request.Request(f"https://circabc.europa.eu/rest/download/{fid}", headers=UA)
-    with urllib.request.urlopen(req, timeout=600) as r:
-        data = r.read()
+    data = fetch(f"https://circabc.europa.eu/rest/download/{fid}", "*/*", 600)
     if data[:2] != b"PK":
         raise SystemExit(f"Beklenmeyen dosya içeriği: {fid}")
     ws = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
