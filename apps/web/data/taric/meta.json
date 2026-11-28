@@ -1,0 +1,35 @@
+{
+ "builtOn": "2026-11-28",
+ "counts": {
+  "chapters": 98,
+  "measures": 29895,
+  "nomenclature": 25878
+ },
+ "folder": "2026/11 - November",
+ "licence": "Commission Decision 2011/833/EU",
+ "origin": "TR",
+ "originGroups": [
+  "1005",
+  "1008",
+  "1011",
+  "1014",
+  "1016",
+  "1500",
+  "1501",
+  "2038",
+  "2400",
+  "2500",
+  "3100",
+  "3200",
+  "3300",
+  "3500",
+  "4008",
+  "5001",
+  "5005",
+  "5008",
+  "5009",
+  "TR"
+ ],
+ "source": "European Commission, TARIC (CIRCABC: TARIC and Quota data and information)",
+ "sourceUrl": "https://circabc.europa.eu/ui/group/0e5f18c2-4b2f-42e9-aed4-dfe50ae1263b"
+}
