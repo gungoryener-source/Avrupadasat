@@ -1,7 +1,9 @@
 /* =====================================================================
-   Panel tasarım belirteçleri (açık + koyu tema). Renkler yalnız buradan gelir.
+   Panel tasarım belirteçleri (yalnız açık tema). Renkler yalnız buradan gelir.
    ===================================================================== */
 .app2 {
+  /* Panel her zaman açık tema: ana sayfayla aynı görünüm (telefon karanlık moddayken de) */
+  color-scheme: light;
   --surface-2: #fafbfd;
   --surface-3: #f1f4f9;
   --ink-2: #475569;
@@ -34,44 +36,6 @@
   --shadow-card: 0 1px 2px rgba(16, 27, 53, 0.04);
   --shadow-hover: 0 1px 2px rgba(16, 27, 53, 0.05), 0 8px 24px -8px rgba(16, 27, 53, 0.14);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-}
-@media (prefers-color-scheme: dark) {
-  .app2 {
-    color-scheme: dark;
-    --bg: #0b1120;
-    --card: #111a2e;
-    --surface-2: #0f1729;
-    --surface-3: #18233b;
-    --ink: #e6ebf5;
-    --ink-2: #c3cddd;
-    --mute: #93a1b8;
-    --line: #1f2b45;
-    --line-2: #2a3856;
-    --p: #5b8bff;
-    --p-dark: #477bff;
-    --p-soft: #16244a;
-    --ok: #3ccf98;
-    --warn: #f0b252;
-    --err: #ff7d8d;
-    --ok-bg: #0f2f25;
-    --ok-ink: #7ee2b8;
-    --warn-bg: #33250d;
-    --warn-ink: #f6c97a;
-    --warn-line: #57401a;
-    --err-bg: #3a1620;
-    --err-ink: #ffa3ae;
-    --err-line: #5a2432;
-    --info-bg: #142345;
-    --info-ink: #bcd0ff;
-    --info-line: #24396b;
-    --chart-1: #6d97ff;
-    --chart-2: #f5b13d;
-    --chart-3: #34c58f;
-    --chart-4: #a98bfa;
-    --chart-grid: #1c2740;
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
-    --shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px -10px rgba(0, 0, 0, 0.6);
-  }
 }
 
 /* =====================================================================
@@ -2807,12 +2771,6 @@
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  .app2 .sh-avatar {
-    background: var(--p);
-    color: #fff;
-  }
-}
 .app2 .ot-city {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2873,14 +2831,6 @@
   --r-md: 16px;
   --shadow-card: 0 1px 2px rgba(16, 27, 53, 0.04);
   --shadow-hover: 0 1px 2px rgba(16, 27, 53, 0.04), 0 12px 32px -16px rgba(16, 27, 53, 0.18);
-}
-@media (prefers-color-scheme: dark) {
-  .app2 {
-    --chart-1: #c9d6f2;
-    --chart-2: #6d97ff;
-    --chart-3: #3b5bb5;
-    --chart-4: #64748b;
-  }
 }
 
 /* Kenar menüsü: sitedeki üst çubuk gibi açık */
@@ -2950,11 +2900,6 @@
 .app2 .sh-top {
   height: 68px;
   border-bottom: 1px solid var(--line);
-}
-@media (prefers-color-scheme: dark) {
-  .app2 .sh-co {
-    background: var(--p);
-  }
 }
 
 /* Düğmeler: sitedeki düğme */
@@ -3080,15 +3025,6 @@
   background: var(--navy);
   border-color: var(--navy);
 }
-@media (prefers-color-scheme: dark) {
-  .app2 .onb-seg.is-on {
-    stroke: var(--p);
-  }
-  .app2 .onb-list li.is-done .onb-check {
-    background: var(--p);
-    border-color: var(--p);
-  }
-}
 
 /* KPI: sitedeki rakam şeridi — tek kart, bölücülerle */
 .app2 .kpis {
@@ -3153,12 +3089,6 @@
 .app2 .ch-shp {
   background: #5b6b8c;
 }
-@media (prefers-color-scheme: dark) {
-  .app2 .ch-amz,
-  .app2 .ch-man {
-    background: #2a3856;
-  }
-}
 
 /* Sevkiyat adımları: sitedeki yatay adımlar */
 .app2 .tl {
@@ -3213,13 +3143,6 @@
 .app2 .tl-at {
   font-size: 11.5px;
 }
-@media (prefers-color-scheme: dark) {
-  .app2 .tl-step.is-done .tl-dot,
-  .app2 .tl-step.is-done:not(:last-child)::after {
-    background: var(--p);
-    border-color: var(--p);
-  }
-}
 
 /* Akış ve stok: daha az renk */
 .app2 .feed-ic,
@@ -3238,11 +3161,7 @@
 .app2 .sb-bar span {
   background: var(--navy);
 }
-@media (prefers-color-scheme: dark) {
-  .app2 .sb-bar span {
-    background: var(--p);
-  }
-}
+
 .app2 .de-positive {
   background: var(--surface-2);
   border: 1px solid var(--line);
