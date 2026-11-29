@@ -2475,7 +2475,7 @@
   .app2 .kpi-v {
     font-size: 24px;
   }
-  .app2 .kpi-cmp,
+  /* Bağlam satırı mobilde de kalır (değerin ne olduğunu söyler); mini grafik gizlenir */
   .app2 .kpi-sp {
     display: none;
   }
@@ -3179,7 +3179,7 @@
 @media (min-width: 861px) {
   .app2 .ot-h,
   .app2 .ot-row {
-    grid-template-columns: max-content minmax(0, 2fr) minmax(0, 1fr) 76px 116px 76px;
+    grid-template-columns: 132px minmax(0, 2fr) minmax(0, 1fr) 76px 116px 76px;
   }
 }
 .app2 .kpi-f {
@@ -3410,4 +3410,383 @@
   font-weight: 500;
   color: var(--warn-ink);
   padding-top: 5px;
+}
+
+/* =====================================================================
+   Kalite geçişi (Genel Bakış): sade başlık, odaklı hazırlık kartı,
+   tutarlı KPI'lar, çubuk grafik, okunur tablo, stok yeterliliği
+   ===================================================================== */
+
+/* Başlık: tek başlık + özet; eylemler başlıkla aynı hizada */
+.app2 .dh {
+  align-items: center;
+  padding-top: 4px;
+}
+.app2 .dh-sum {
+  margin: 6px 0 0;
+  font-size: 15px;
+}
+.app2 .dh-badges {
+  margin-top: 12px;
+}
+
+/* Hazırlık: halka · başlık · sıradaki adım; tüm adımlar katlanır */
+.app2 .onb {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+  grid-template-areas:
+    "ring main next"
+    "more more more";
+  align-items: center;
+  row-gap: 0;
+  padding: 18px 22px;
+}
+.app2 .onb-ring {
+  grid-area: ring;
+}
+.app2 .onb-main {
+  grid-area: main;
+}
+.app2 .onb-h {
+  margin: 0;
+  font-size: 16px;
+}
+.app2 .onb-sub {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  color: var(--mute);
+}
+.app2 .onb-next {
+  grid-area: next;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.app2 .onb-cta {
+  grid-area: next;
+}
+.app2 .onb-next-t {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.app2 .onb-k {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.app2 .onb-next-l {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.app2 .onb-next .onb-min {
+  font-size: 12.5px;
+  color: var(--mute);
+}
+.app2 .onb-next .btn {
+  flex: none;
+}
+.app2 .onb-more {
+  grid-area: more;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.app2 .onb-more > summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--p);
+  list-style: none;
+}
+.app2 .onb-more > summary::-webkit-details-marker {
+  display: none;
+}
+.app2 .onb-more > summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 6px;
+  transition: transform 0.15s var(--ease);
+}
+.app2 .onb-more[open] > summary::before {
+  transform: rotate(90deg);
+}
+.app2 .onb-more > summary:focus-visible {
+  outline: 2px solid var(--p);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.app2 .onb-more .onb-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px 24px;
+  margin: 12px 0 0;
+}
+.app2 .onb-list li.is-done a {
+  text-decoration: none;
+  color: var(--mute);
+}
+@media (max-width: 760px) {
+  .app2 .onb {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "ring main"
+      "next next"
+      "more more";
+    row-gap: 14px;
+    padding: 16px;
+  }
+  .app2 .onb-more {
+    margin-top: 0;
+  }
+  .app2 .onb-next {
+    flex-wrap: wrap;
+  }
+  .app2 .onb-next .btn {
+    width: 100%;
+  }
+}
+
+/* KPI: etiket · değer (+ yalnız anlamlıysa mini grafik) · tek satır bağlam */
+.app2 .kpi {
+  gap: 10px;
+  padding: 20px 22px;
+  align-content: start;
+}
+.app2 .kpi-ic {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+.app2 .kpi-l {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.app2 .kpi-go {
+  margin-left: auto;
+  color: var(--mute);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 0.15s var(--ease),
+    transform 0.15s var(--ease);
+}
+.app2 a.kpi:hover .kpi-go,
+.app2 a.kpi:focus-visible .kpi-go {
+  opacity: 1;
+  transform: none;
+}
+.app2 a.kpi:focus-visible {
+  outline: 2px solid var(--p);
+  outline-offset: -2px;
+}
+.app2 .kpi-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+}
+.app2 .kpi-sp {
+  margin: 0 0 4px;
+}
+.app2 .kpi-f {
+  min-height: 20px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.app2 .kpi-cmp {
+  font-size: 12.5px;
+}
+
+/* Satış özeti */
+.app2 .sales-sum {
+  margin-bottom: 4px;
+}
+.app2 .sales-l {
+  color: var(--mute);
+}
+
+/* Çubuk grafik */
+.app2 .chart-hover {
+  fill: var(--surface-3);
+}
+.app2 .chart-svg g.is-dim rect {
+  opacity: 0.45;
+}
+.app2 .chart-svg rect {
+  transition: opacity 0.12s var(--ease);
+}
+.app2 .chart-tick {
+  font-size: 11px;
+  fill: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.app2 .chart-grid {
+  stroke: var(--line);
+  stroke-dasharray: none;
+}
+.app2 .chart-axis {
+  stroke: var(--line-2);
+}
+.app2 .legend-btn:disabled {
+  cursor: default;
+}
+
+/* Son siparişler: kanal adı yazıyla, görseli olmayan ürüne boş kutu yok */
+.app2 .ot-id {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.app2 .ot-ch {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--mute);
+}
+.app2 .ot-prod {
+  min-width: 0;
+}
+
+/* Sevkiyat takibi: yan sütunda dikey adımlar (dar alanda etiketler çakışmaz) */
+.app2 .dg-side .tl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin-top: 8px;
+}
+.app2 .dg-side .tl-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-rows: auto;
+  align-items: center;
+  justify-items: stretch;
+  column-gap: 10px;
+  padding: 0 0 14px;
+  font-size: 13.5px;
+  text-align: left;
+}
+.app2 .dg-side .tl-step:last-child {
+  padding-bottom: 0;
+  justify-items: stretch;
+  text-align: left;
+}
+.app2 .dg-side .tl-step:not(:last-child)::after {
+  left: 8px;
+  right: auto;
+  top: 20px;
+  bottom: 0;
+  width: 2px;
+  height: auto;
+}
+.app2 .dg-side .tl-label {
+  font-size: 13.5px;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+.app2 .dg-side .tl-step.is-current .tl-label {
+  font-weight: 600;
+}
+.app2 .dg-side .tl-at {
+  font-size: 12.5px;
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+/* Stok yeterliliği */
+.app2 .sb-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.app2 .sb-alert svg {
+  flex: none;
+  margin-top: 1px;
+}
+.app2 .sb li {
+  display: grid;
+  gap: 5px;
+}
+.app2 .sb-q {
+  font-size: 13px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.app2 .sb-bar {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.app2 .sb-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--navy);
+}
+.app2 .sb-warn .sb-bar span {
+  background: var(--warn);
+}
+.app2 .sb-crit .sb-bar span {
+  background: var(--err);
+}
+.app2 .sb-s {
+  font-size: 12px;
+  color: var(--mute);
+}
+.app2 .sb-warn .sb-s {
+  color: var(--warn-ink);
+  font-weight: 500;
+}
+.app2 .sb-crit .sb-s {
+  color: var(--err-ink);
+  font-weight: 600;
+}
+.app2 .sb-basis {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--mute);
+}
+.app2 .sb-cta {
+  margin-top: 12px;
+}
+
+/* Tablet: sevkiyat tam genişlik, altında iki kart yan yana (boş hücre kalmaz) */
+@media (max-width: 1100px) and (min-width: 721px) {
+  .app2 .dg-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .app2 .dg-side > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Eski genel .kpis alt boşluğu ızgara aralığını ikiye katlıyordu */
+.app2 .dash .kpis {
+  margin: 0;
+}
+
+/* Stok çubuğu rengi anlam taşır: yeterli yeşil, azalan sarı, kritik kırmızı, satışsız gri */
+.app2 .sb-ok .sb-bar span {
+  background: #1f9d6b;
+}
+.app2 .sb-idle .sb-bar span {
+  background: var(--line-2);
 }

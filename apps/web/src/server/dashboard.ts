@@ -359,30 +359,64 @@ function filingLabel(kind: string) {
 }
 
 /** Stok sağlığı: kullanılabilir adede göre en düşük 5 ürün + eşik durumu */
-export async function stockHealth(tenantId: string) {
-  const items = await forTenant(db(), tenantId).stockItem.findMany({
-    select: {
-      id: true,
-      sku: true,
-      name: true,
-      quantity: true,
-      reserved: true,
-      lowStockAt: true,
-      imageKey: true,
-    },
+/** Kaç günlük stok kaldığının uyarı eşikleri */
+export const COVER_WARN_DAYS = 21;
+export const COVER_CRIT_DAYS = 10;
+
+/**
+ * Stok yeterliliği: kullanılabilir stok ve son 30 günün satış hızına göre "kaç gün yeter".
+ * Satışı olmayan ürünlerde gün hesaplanmaz. Sıralama: en kritik önce (düşük stok eşiği,
+ * sonra en az gün, sonra satışsız ürünler en az stoktan).
+ */
+export async function stockHealth(tenantId: string, now = new Date()) {
+  const t = forTenant(db(), tenantId);
+  const since = new Date(now.getTime() - 30 * DAY);
+  const [items, sold] = await Promise.all([
+    t.stockItem.findMany({
+      select: {
+        id: true,
+        sku: true,
+        name: true,
+        quantity: true,
+        reserved: true,
+        lowStockAt: true,
+        imageKey: true,
+      },
+    }),
+    t.orderLine.groupBy({
+      by: ["sku"],
+      where: { order: { orderedAt: { gte: since }, status: { not: "CANCELLED" } } },
+      _sum: { quantity: true },
+    }),
+  ]);
+  const sold30 = new Map(sold.map((s) => [s.sku, s._sum.quantity ?? 0]));
+  const rows = items.map((i) => {
+    const available = i.quantity - i.reserved;
+    const perDay = (sold30.get(i.sku) ?? 0) / 30;
+    const coverDays = perDay > 0 ? Math.max(0, Math.floor(available / perDay)) : null;
+    const low =
+      (i.lowStockAt != null && available <= i.lowStockAt) ||
+      (coverDays != null && coverDays < COVER_WARN_DAYS);
+    const level: "crit" | "warn" | "ok" | "idle" =
+      available <= 0 || (coverDays != null && coverDays < COVER_CRIT_DAYS)
+        ? "crit"
+        : low
+          ? "warn"
+          : coverDays == null
+            ? "idle"
+            : "ok";
+    return { ...i, available, sold30: sold30.get(i.sku) ?? 0, coverDays, low, level };
   });
-  const rows = items
-    .map((i) => ({
-      ...i,
-      available: i.quantity - i.reserved,
-      low: i.lowStockAt != null && i.quantity - i.reserved <= i.lowStockAt,
-    }))
-    .sort((a, b) => Number(b.low) - Number(a.low) || a.available - b.available);
-  const max = Math.max(1, ...rows.map((r) => Math.max(r.available, r.lowStockAt ?? 0)));
+  const rank = { crit: 0, warn: 1, ok: 2, idle: 3 } as const;
+  rows.sort(
+    (a, b) =>
+      rank[a.level] - rank[b.level] ||
+      (a.coverDays ?? Infinity) - (b.coverDays ?? Infinity) ||
+      a.available - b.available,
+  );
   return {
     total: rows.length,
-    lowCount: rows.filter((r) => r.low).length,
+    lowCount: rows.filter((r) => r.level === "crit" || r.level === "warn").length,
     rows: rows.slice(0, 5),
-    max,
   };
 }
