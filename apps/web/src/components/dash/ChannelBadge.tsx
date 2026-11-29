@@ -6,7 +6,7 @@ const CH: Record<string, { mark: string; name: string; cls: string }> = {
   AMAZON: { mark: "a", name: "Amazon.de", cls: "ch-amz" },
   EBAY: { mark: "e", name: "eBay.de", cls: "ch-eby" },
   WEBSHOP: { mark: "S", name: "Shopify", cls: "ch-shp" },
-  MANUAL: { mark: "M", name: "Manuel", cls: "ch-man" },
+  MANUAL: { mark: "M", name: "Elle / B2B", cls: "ch-man" },
 };
 
 export function ChannelBadge({

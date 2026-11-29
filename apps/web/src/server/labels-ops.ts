@@ -13,7 +13,7 @@ export const CHANNEL_LABEL = {
   AMAZON: "Amazon.de",
   EBAY: "eBay.de",
   WEBSHOP: "Web mağaza (Shopify)",
-  MANUAL: "Manuel",
+  MANUAL: "Elle / B2B",
 } as const;
 
 export const RETURN_CONDITION = {

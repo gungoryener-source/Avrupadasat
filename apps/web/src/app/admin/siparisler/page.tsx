@@ -1,11 +1,19 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { CARRIERS, CUTOFF_HOUR, cutoffSummary, isLate } from "@avrupadasat/core/fulfillment";
 import { canAccessTenant, isExternal } from "@avrupadasat/core/roles";
 import { fmtDate } from "@/components/AppShell";
 import { EmptyState, Flash, PageHeader, Tabs } from "@/components/panel/ui";
 import { Submit } from "@/components/Submit";
 import { db } from "@/server/db";
+import {
+  bulkLabelAndShip,
+  bulkPack,
+  carrierAdapter,
+  labelAndShip,
+  MAX_BULK,
+} from "@/server/fulfillment";
 import { CHANNEL_LABEL, ORDER_STATUS } from "@/server/labels-ops";
 import {
   cancelOrder,
@@ -52,6 +60,48 @@ function done(r: { ok: boolean; reason?: string }, ok: string, view = ""): never
   );
 }
 
+/** Toplu sonuç: başarılı sayısı ve ilk hatalar sayfa üstünde */
+function bulkDone(r: { ok: boolean; orderNo: string; reason?: string }[], what: string): never {
+  revalidatePath("/admin/siparisler");
+  const ok = r.filter((x) => x.ok).length;
+  const bad = r.filter((x) => !x.ok);
+  const msg = `${what}: ${ok} sipariş tamam${bad.length ? `, ${bad.length} sipariş yapılamadı` : ""}`;
+  const detail = bad
+    .slice(0, 5)
+    .map((b) => `${b.orderNo}: ${b.reason}`)
+    .join(" · ");
+  redirect(
+    `/admin/siparisler?${bad.length ? "hata" : "bilgi"}=${encodeURIComponent(
+      bad.length ? `${msg}. ${detail}` : msg,
+    )}`,
+  );
+}
+
+async function bulkAction(fd: FormData) {
+  "use server";
+  const s = await requireStaff("order.write");
+  const ids = fd
+    .getAll("ids")
+    .map(String)
+    .filter((v) => /^[a-z0-9]{10,40}$/i.test(v))
+    .slice(0, MAX_BULK);
+  if (!ids.length) redirect("/admin/siparisler?hata=" + encodeURIComponent("Sipariş seçin"));
+  const op = String(fd.get("op"));
+  if (op === "pack") bulkDone(await bulkPack(s.actor, ids), "Paketlendi");
+  if (op === "ship") bulkDone(await bulkLabelAndShip(s.actor, ids), "Etiket ve kargo");
+  redirect("/admin/siparisler");
+}
+
+async function labelShipAction(fd: FormData) {
+  "use server";
+  const i = z
+    .object({ tenantId: z.string(), orderId: z.string(), carrier: z.string().max(20) })
+    .parse(Object.fromEntries(fd));
+  const s = await guard(i.tenantId);
+  const r = await labelAndShip(s.actor, i.orderId, i.carrier === "auto" ? undefined : i.carrier);
+  done({ ok: r.ok, reason: r.reason }, "etiket");
+}
+
 async function packAction(fd: FormData) {
   "use server";
   const i = z
@@ -94,10 +144,16 @@ async function syncAllAction() {
 export default async function AdminOrders({
   searchParams,
 }: {
-  searchParams: Promise<{ firma?: string; gorunum?: string; sonuc?: string; hata?: string }>;
+  searchParams: Promise<{
+    firma?: string;
+    gorunum?: string;
+    sonuc?: string;
+    hata?: string;
+    bilgi?: string;
+  }>;
 }) {
   const s = await requireStaff("order.read");
-  const { firma, gorunum, sonuc, hata } = await searchParams;
+  const { firma, gorunum, sonuc, hata, bilgi } = await searchParams;
   const shippedView = gorunum === "kargoda";
   const scope = isExternal(s.actor.role)
     ? { tenantId: { in: [...(s.actor.partnerTenantIds ?? [])] } }
@@ -113,11 +169,19 @@ export default async function AdminOrders({
     orderBy: { orderedAt: "asc" },
     take: 200,
   });
+  const cut = cutoffSummary();
+  const now = cut.now;
+  const late = new Set(
+    shippedView
+      ? []
+      : queue.filter((o) => o.status !== "ON_HOLD" && isLate(o.orderedAt, now)).map((o) => o.id),
+  );
+  const mock = carrierAdapter().mode === "mock";
   return (
     <>
       <PageHeader
         title="Siparişler"
-        desc="Hazırlanan → Paketlendi → Kargoda → Teslim edildi. Kargolandığında takip numarası pazaryerine iletilir."
+        desc="Hazırlanan → Paketlendi → Kargoda → Teslim edildi. Taşıyıcı, ürün kartındaki brüt ağırlık ve ülkeye göre seçilir; takip numarası pazaryerine iletilir."
       />
       <Tabs
         active={shippedView ? "shipped" : "orders"}
@@ -135,8 +199,26 @@ export default async function AdminOrders({
           teslim: "Teslim edildi olarak işaretlendi.",
           tekrar: "Stok ayrıldı; sipariş hazırlığa alındı.",
           iptal: "Sipariş iptal edildi; ayrılan stok serbest bırakıldı.",
+          etiket: "Etiket oluşturuldu; sipariş kargolandı.",
         }}
       />
+      {bilgi && (
+        <p className="alert-ok" role="status" style={{ marginBottom: 16 }}>
+          {bilgi.slice(0, 300)}
+        </p>
+      )}
+      {!shippedView && (
+        <p className={late.size ? "alert-warn" : "note"} style={{ marginBottom: 14 }}>
+          Kargo kesimi {CUTOFF_HOUR}:00 (Berlin):{" "}
+          <b>
+            {cut.label} · {cut.left} kaldı
+          </b>
+          {late.size > 0 && <> · {late.size} sipariş önceki kesimi kaçırdı (Gecikti)</>}
+          {mock && (
+            <> · Taşıyıcı bağlantısı demo modunda: etiketler örnektir, gönderimde kullanılmaz.</>
+          )}
+        </p>
+      )}
       {hata && (
         <p className="alert-err" role="alert" style={{ marginBottom: 16 }}>
           {hata.slice(0, 200)}
@@ -147,10 +229,46 @@ export default async function AdminOrders({
           Tüm bağlı kanallardan siparişleri çek
         </Submit>
       </form>
+      {!shippedView && queue.length > 0 && (
+        <form id="toplu" action={bulkAction} className="bulk-bar">
+          <span className="muted">Seçilenler:</span>
+          <button
+            className="btn btn-o btn-sm"
+            name="tur"
+            value="toplama"
+            formAction="/admin/siparisler/belge"
+            formMethod="get"
+            formTarget="_blank"
+          >
+            Toplama listesi (PDF)
+          </button>
+          <button
+            className="btn btn-o btn-sm"
+            name="tur"
+            value="lieferschein"
+            formAction="/admin/siparisler/belge"
+            formMethod="get"
+            formTarget="_blank"
+          >
+            Lieferschein (PDF)
+          </button>
+          <button className="btn btn-o btn-sm" name="op" value="pack">
+            Paketlendi
+          </button>
+          <button className="btn btn-sm" name="op" value="ship">
+            Etiket oluştur ve kargola
+          </button>
+        </form>
+      )}
       <div className="tw">
         <table className="tbl tbl-stack">
           <thead>
             <tr>
+              {!shippedView && (
+                <th>
+                  <span className="sr-only">Seç</span>
+                </th>
+              )}
               <th>Sipariş</th>
               <th>Firma</th>
               <th>Teslimat</th>
@@ -164,6 +282,18 @@ export default async function AdminOrders({
               const to = shipTo(o.shipToEnc);
               return (
                 <tr key={o.id}>
+                  {!shippedView && (
+                    <td data-l="Seç">
+                      <input
+                        type="checkbox"
+                        name="ids"
+                        value={o.id}
+                        form="toplu"
+                        aria-label={`${o.externalId} seç`}
+                        disabled={o.status === "ON_HOLD"}
+                      />
+                    </td>
+                  )}
                   <td>
                     {CHANNEL_LABEL[o.channel]}
                     <div className="mono" style={{ fontSize: 12 }}>
@@ -172,8 +302,16 @@ export default async function AdminOrders({
                     <div className="muted" style={{ fontSize: 12 }}>
                       {fmtDate(o.orderedAt, true)}
                     </div>
+                    {late.has(o.id) && <span className="tag red">Gecikti</span>}
                   </td>
-                  <td>{o.tenant.name}</td>
+                  <td>
+                    {o.tenant.name}
+                    {o.buyerCompany && (
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        B2B: {o.buyerCompany}
+                      </div>
+                    )}
+                  </td>
                   <td style={{ fontSize: 13 }}>
                     {to.name}
                     <br />
@@ -192,6 +330,18 @@ export default async function AdminOrders({
                       <>
                         <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
                           {o.carrier} {o.trackingNo}
+                          {o.labelKey && (
+                            <>
+                              {" · "}
+                              <a
+                                href={`/admin/siparisler/etiket/${o.id}`}
+                                target="_blank"
+                                rel="noopener"
+                              >
+                                Etiket
+                              </a>
+                            </>
+                          )}
                         </div>
                         <form action={deliveredAction}>
                           <input type="hidden" name="tenantId" value={o.tenantId} />
@@ -228,6 +378,23 @@ export default async function AdminOrders({
                             </Submit>
                           </form>
                         )}
+                        <form action={labelShipAction} className="inline-form">
+                          <input type="hidden" name="tenantId" value={o.tenantId} />
+                          <input type="hidden" name="orderId" value={o.id} />
+                          <select
+                            name="carrier"
+                            defaultValue="auto"
+                            aria-label={`${o.externalId} etiket taşıyıcısı`}
+                          >
+                            <option value="auto">Otomatik (kurala göre)</option>
+                            {CARRIERS.map((c) => (
+                              <option key={c}>{c}</option>
+                            ))}
+                          </select>
+                          <Submit className="btn btn-sm" pendingText="…">
+                            Etiket oluştur ve kargola
+                          </Submit>
+                        </form>
                         <form action={shipAction} className="inline-form">
                           <input type="hidden" name="tenantId" value={o.tenantId} />
                           <input type="hidden" name="orderId" value={o.id} />
@@ -244,8 +411,8 @@ export default async function AdminOrders({
                             aria-label={`${o.externalId} takip no`}
                             style={{ width: 150 }}
                           />
-                          <Submit className="btn btn-sm" pendingText="…">
-                            Kargolandı
+                          <Submit className="btn btn-o btn-sm" pendingText="…">
+                            Takip no ile kargolandı
                           </Submit>
                         </form>
                       </div>
@@ -265,7 +432,7 @@ export default async function AdminOrders({
             })}
             {queue.length === 0 && (
               <tr>
-                <td colSpan={6}>
+                <td colSpan={shippedView ? 6 : 7}>
                   <EmptyState
                     title={shippedView ? "Kargoda sipariş yok" : "Kuyrukta sipariş yok"}
                     text="Pazaryerlerinden yeni sipariş geldiğinde burada görünür."

@@ -127,24 +127,26 @@ model Tenant {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  memberships  Membership[]
-  partners     PartnerAssignment[]
-  shipments    Shipment[]
-  stockItems   StockItem[]
-  documents    Document[]
-  registration RegistrationTask[]
-  leads        Lead[]
-  quotes       Quote[]
-  contracts    Contract[]
-  contacts     TenantContact[]
-  orders       Order[]
-  invoices     Invoice[]
-  connections  MarketplaceConnection[]
-  euParty      EuResponsibleParty?
-  tickets      Ticket[]
-  tasks        Task[]
-  taxFilings   TaxFiling[]
-  stocktakes   Stocktake[]
+  memberships   Membership[]
+  partners      PartnerAssignment[]
+  shipments     Shipment[]
+  stockItems    StockItem[]
+  documents     Document[]
+  registration  RegistrationTask[]
+  leads         Lead[]
+  quotes        Quote[]
+  contracts     Contract[]
+  contacts      TenantContact[]
+  orders        Order[]
+  invoices      Invoice[]
+  connections   MarketplaceConnection[]
+  euParty       EuResponsibleParty?
+  tickets       Ticket[]
+  tasks         Task[]
+  taxFilings    TaxFiling[]
+  stocktakes    Stocktake[]
+  /// Kanal başına komisyon oranı (baz puan) {"AMAZON":1500,…}; yoksa core/fulfillment varsayılanı
+  commissionBps Json?
 }
 
 model User {
@@ -737,26 +739,33 @@ enum OrderStatus {
 }
 
 model Order {
-  id          String       @id @default(cuid())
-  tenantId    String
-  channel     SalesChannel
-  externalId  String
-  status      OrderStatus  @default(NEW)
+  id                String       @id @default(cuid())
+  tenantId          String
+  channel           SalesChannel
+  externalId        String
+  status            OrderStatus  @default(NEW)
   /// Alıcı adı + adres (kişisel veri): şifreli JSON
-  shipToEnc   String
-  country     String       @default("DE")
-  itemsCents  Int          @default(0)
-  currency    String       @default("EUR")
-  carrier     String?
-  trackingNo  String?
-  holdReason  String?
-  orderedAt   DateTime
-  shippedAt   DateTime?
+  shipToEnc         String
+  country           String       @default("DE")
+  itemsCents        Int          @default(0)
+  currency          String       @default("EUR")
+  carrier           String?
+  trackingNo        String?
+  holdReason        String?
+  /// Kargo etiketi (depolamadaki PDF anahtarı) ve etiket oluşturulurken hesaplanan değerler
+  labelKey          String?
+  weightG           Int?
+  shippingCostCents Int?
+  /// B2B / elle sipariş: alıcı firma ve müşteri sipariş no (Lieferschein'da görünür)
+  buyerCompany      String?
+  buyerReference    String?
+  orderedAt         DateTime
+  shippedAt         DateTime?
   /// Teslim teyidi (ekip işaretler veya taşıyıcı bildirir)
-  deliveredAt DateTime?
+  deliveredAt       DateTime?
   /// Tüm kalemler iade alınıp işlendiğinde
-  returnedAt  DateTime?
-  createdAt   DateTime     @default(now())
+  returnedAt        DateTime?
+  createdAt         DateTime     @default(now())
 
   tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lines      OrderLine[]

@@ -1,4 +1,5 @@
 import { decryptField, encryptField } from "@avrupadasat/db/crypto";
+import { z } from "zod";
 import { forTenant, Prisma, type ReturnCondition, type SalesChannel } from "@avrupadasat/db";
 import { amazonAdapter, SPAPI_EU_SANDBOX, type AmazonCredentials } from "./amazon";
 import { EBAY_SANDBOX_API, ebayAdapter, type EbayCredentials } from "./ebay";
@@ -239,10 +240,13 @@ export async function syncOrders(
   return { ok: true, imported, held };
 }
 
+type OrderExtra = { buyerCompany?: string | null; buyerReference?: string | null };
+
 async function importOne(
   tenantId: string,
   channel: SalesChannel,
   ext: ExternalOrder,
+  extra: OrderExtra = {},
 ): Promise<"imported" | "held" | "duplicate"> {
   try {
     return await db().$transaction(async (tx) => {
@@ -255,6 +259,7 @@ async function importOne(
           country: ext.buyer.country,
           itemsCents: ext.lines.reduce((s, l) => s + l.priceCents * l.quantity, 0),
           orderedAt: ext.orderedAt,
+          ...extra,
           lines: { create: ext.lines.map((l) => ({ ...l, tenantId })) },
         },
       });
@@ -298,6 +303,7 @@ async function importOne(
             country: ext.buyer.country,
             itemsCents: ext.lines.reduce((s, l) => s + l.priceCents * l.quantity, 0),
             orderedAt: ext.orderedAt,
+            ...extra,
             lines: { create: ext.lines.map((l) => ({ ...l, tenantId })) },
           },
         })
@@ -309,6 +315,97 @@ async function importOne(
 }
 
 class HoldError extends Error {}
+
+const manualSchema = z.object({
+  buyerCompany: z.string().trim().max(120).optional(),
+  buyerReference: z.string().trim().max(60).optional(),
+  name: z.string().trim().min(2, "Alıcı adı gerekli").max(120),
+  street: z.string().trim().min(3, "Adres gerekli").max(160),
+  zip: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9 -]{3,10}$/, "Posta kodu geçersiz"),
+  city: z.string().trim().min(2, "Şehir gerekli").max(80),
+  country: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/, "Ülke kodu iki harf (DE, AT…)"),
+  lines: z
+    .array(
+      z.object({
+        sku: z.string().trim().min(1).max(64),
+        quantity: z.number().int().min(1).max(100_000),
+        priceCents: z.number().int().min(0).max(100_000_000),
+      }),
+    )
+    .min(1, "En az bir ürün satırı gerekli")
+    .max(100),
+});
+export type ManualOrderInput = z.input<typeof manualSchema>;
+
+/**
+ * Elle / B2B sipariş: firma kendi müşterisinden aldığı siparişi girer. Stok, pazaryeri
+ * siparişleriyle aynı yoldan ayrılır; yetmezse sipariş "Beklemede" açılır.
+ */
+export async function createManualOrder(
+  tenantId: string,
+  input: ManualOrderInput,
+  actorUserId: string,
+): Promise<
+  OpResult<{ orderId: string; held: boolean }> & { fieldErrors?: Record<string, string> }
+> {
+  const p = manualSchema.safeParse(input);
+  if (!p.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const i of p.error.issues) fieldErrors[String(i.path[0])] ??= i.message;
+    return { ok: false, reason: "Formu kontrol edin", fieldErrors };
+  }
+  if ((await registrationState(tenantId)).salesLocked)
+    return { ok: false, reason: "Satış kilitli: vergi kayıtları tamamlanınca sipariş girilebilir" };
+  const d = p.data;
+  const merged = new Map<string, { sku: string; quantity: number; priceCents: number }>();
+  for (const l of d.lines) {
+    const m = merged.get(l.sku);
+    if (m) m.quantity += l.quantity;
+    else merged.set(l.sku, { ...l });
+  }
+  const lines = [...merged.values()];
+  const known = await forTenant(db(), tenantId).stockItem.findMany({
+    where: { sku: { in: lines.map((l) => l.sku) } },
+    select: { sku: true },
+  });
+  const unknown = lines.filter((l) => !known.some((k) => k.sku === l.sku)).map((l) => l.sku);
+  if (unknown.length) return { ok: false, reason: `Katalogda olmayan ürün: ${unknown.join(", ")}` };
+  const now = new Date();
+  const stamp = now.toISOString().slice(0, 10).replace(/-/g, "");
+  const externalId = `M-${stamp}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+  const r = await importOne(
+    tenantId,
+    "MANUAL",
+    {
+      externalId,
+      orderedAt: now,
+      buyer: { name: d.name, street: d.street, zip: d.zip, city: d.city, country: d.country },
+      lines,
+    },
+    { buyerCompany: d.buyerCompany || null, buyerReference: d.buyerReference || null },
+  );
+  if (r === "duplicate") return { ok: false, reason: "Tekrar deneyin" };
+  const o = await forTenant(db(), tenantId).order.findFirstOrThrow({
+    where: { channel: "MANUAL", externalId },
+    select: { id: true },
+  });
+  await audit({
+    actorUserId,
+    tenantId,
+    action: "order.updated",
+    entity: "Order",
+    entityId: o.id,
+    meta: { created: "MANUAL", held: r === "held" },
+  });
+  return { ok: true, orderId: o.id, held: r === "held" };
+}
 
 /** Beklemedeki siparişi stok geldikten sonra yeniden dener */
 export async function retryHeld(tenantId: string, orderId: string): Promise<OpResult> {
