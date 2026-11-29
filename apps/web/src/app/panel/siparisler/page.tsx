@@ -2,11 +2,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can } from "@avrupadasat/core/roles";
 import { forTenant } from "@avrupadasat/db";
+import type { Profit } from "@avrupadasat/core/fulfillment";
 import { formatEur } from "@avrupadasat/core/pricing";
 import type { OrderStatus, Prisma, SalesChannel } from "@avrupadasat/db";
 import { fmtDate } from "@/components/AppShell";
 import {
   EmptyState,
+  Flash,
   PageHeader,
   Pager,
   SortTh,
@@ -26,7 +28,9 @@ import {
   syncOrders,
   type LiveCredentialInput,
 } from "@/server/orders";
+import { commissionRates, orderProfits } from "@/server/fulfillment";
 import { registrationState } from "@/server/panel";
+import { CommissionForm, ManualOrderForm } from "@/components/panel/OrderForms";
 import { requireClient } from "@/server/session";
 import { trackingUrl } from "@/server/tracking";
 
@@ -135,7 +139,7 @@ export default async function OrdersPage({
     "-tutar": { itemsCents: "desc" },
   };
   const orderBy = SORTS[q.sirala ?? ""] ?? { orderedAt: "desc" };
-  const [orders, total, conns, reg] = await Promise.all([
+  const [orders, total, conns, reg, tenant, products] = await Promise.all([
     t.order.findMany({
       where,
       orderBy,
@@ -146,7 +150,20 @@ export default async function OrdersPage({
     t.order.count({ where }),
     t.marketplaceConnection.findMany(),
     registrationState(s.actor.tenantId),
+    db().tenant.findUnique({ where: { id: s.actor.tenantId }, select: { commissionBps: true } }),
+    t.stockItem.findMany({
+      select: { sku: true, name: true, quantity: true, reserved: true, priceCents: true },
+      orderBy: { sku: "asc" },
+      take: 2000,
+    }),
   ]);
+  const profits = await orderProfits(s.actor.tenantId, orders);
+  const creator = can(s.actor.role, "order.create");
+  const csvHref = `/panel/siparisler/csv?${new URLSearchParams(
+    Object.entries({ q: q.q, durum: q.durum, kanal: q.kanal }).filter(
+      (e): e is [string, string] => !!e[1],
+    ),
+  )}`;
   const params = { q: q.q, durum: q.durum, kanal: q.kanal, sirala: q.sirala };
   const owner = can(s.actor.role, "user.manage");
   return (
@@ -237,6 +254,48 @@ export default async function OrdersPage({
           </div>
         )}
       </div>
+      <Flash
+        value={q.sonuc}
+        messages={{
+          elle: "Sipariş oluşturuldu; stok ayrıldı ve depo hazırlığa aldı.",
+          "elle-beklemede":
+            "Sipariş oluşturuldu ama stok yetersiz: beklemede. Stok gelince ekip hazırlar.",
+        }}
+      />
+      {creator && (
+        <div className="grid grid-2" style={{ marginBottom: 18, alignItems: "start" }}>
+          <details className="card" id="elle-siparis">
+            <summary>
+              <b>Elle / B2B sipariş gir</b>
+            </summary>
+            {reg.salesLocked ? (
+              <p className="note">Vergi kayıtları tamamlanınca sipariş girilebilir.</p>
+            ) : (
+              <ManualOrderForm
+                products={products.map((p) => ({
+                  sku: p.sku,
+                  name: p.name,
+                  available: p.quantity - p.reserved,
+                  priceCents: p.priceCents,
+                }))}
+              />
+            )}
+          </details>
+          <details className="card" id="komisyon">
+            <summary>
+              <b>Kanal komisyonları</b>{" "}
+              <span className="muted" style={{ fontSize: 13 }}>
+                (net kâr hesabı için)
+              </span>
+            </summary>
+            <p className="muted" style={{ fontSize: 13 }}>
+              Pazaryerinin sizden kestiği satış komisyonu. Amazon ve eBay oranları kategoriye göre
+              değişir; sözleşmenizdeki oranı girin.
+            </p>
+            <CommissionForm rates={commissionRates(tenant?.commissionBps)} />
+          </details>
+        </div>
+      )}
       <Toolbar
         q={q.q}
         placeholder="Sipariş no, SKU veya takip no"
@@ -265,6 +324,7 @@ export default async function OrdersPage({
               <th>Alıcı</th>
               <th>Ürünler</th>
               <SortTh label="Tutar" field="tutar" sort={q.sirala} params={params} />
+              <th>Net kâr</th>
               <th>Durum</th>
               <th>Takip</th>
             </tr>
@@ -291,6 +351,9 @@ export default async function OrdersPage({
                     {o.lines.map((l) => `${l.quantity}× ${l.sku}`).join(", ")}
                   </td>
                   <td>{formatEur(o.itemsCents, { decimals: true })}</td>
+                  <td data-l="Net kâr">
+                    <ProfitCell p={profits.get(o.id)} />
+                  </td>
                   <td>
                     <span className={`tag ${ORDER_STATUS[o.status][1]}`}>
                       {ORDER_STATUS[o.status][0]}
@@ -340,7 +403,35 @@ export default async function OrdersPage({
           />
         )}
       </div>
+      <div className="row-actions" style={{ justifyContent: "space-between", marginTop: 10 }}>
+        <a className="btn btn-o btn-sm" href={csvHref}>
+          CSV indir (filtreye göre)
+        </a>
+        <span className="muted" style={{ fontSize: 12 }}>
+          Net kâr = tutar − komisyon − ürün maliyeti − depo hizmeti − kargo. Tahminidir; muhasebe
+          sonucu değildir.
+        </span>
+      </div>
       <Pager page={page} pageSize={size} total={total} params={params} />
     </>
+  );
+}
+
+function ProfitCell({ p }: { p: Profit | undefined }) {
+  if (!p) return <span className="muted">—</span>;
+  if (p.netCents == null)
+    return (
+      <span className="muted" style={{ fontSize: 12 }} title="Ürün kartında maliyet eksik">
+        Maliyet eksik
+      </span>
+    );
+  const e = (c: number) => formatEur(c, { decimals: true });
+  return (
+    <span
+      title={`Komisyon ${e(p.commissionCents)} · Ürün maliyeti ${e(p.productCostCents ?? 0)} · Depo ${e(p.fulfillmentCents)} · Kargo ${e(p.shippingCents)}`}
+      style={{ color: p.netCents < 0 ? "var(--red, #b42318)" : undefined, fontWeight: 600 }}
+    >
+      {e(p.netCents)}
+    </span>
   );
 }

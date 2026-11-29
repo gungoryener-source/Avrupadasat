@@ -26,11 +26,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ job: st
   if (job === "sync") {
     const conns = await db().marketplaceConnection.findMany({ where: { status: "ACTIVE" } });
     const results = [];
+    // Bir bağlantının hatası diğerlerini durdurmaz
     for (const c of conns)
       results.push({
         tenantId: c.tenantId,
         channel: c.channel,
-        ...(await syncOrders(c.tenantId, c.channel)),
+        ...(await syncOrders(c.tenantId, c.channel).catch((e: unknown) => ({
+          ok: false as const,
+          reason: (e as Error).message.slice(0, 200),
+        }))),
       });
     return Response.json({ results });
   }

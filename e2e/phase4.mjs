@@ -102,6 +102,61 @@ try {
   await op.locator("tr", { hasText: ext }).getByText("Teslim edildi").waitFor();
   s.ok();
 
+  s = step("Toplu işlem: toplama listesi ve Lieferschein PDF, toplu etiket; kesim sayacı");
+  await ap.goto(`${BASE}/admin/siparisler`);
+  await ap.getByText(/Kargo kesimi 14:00 \(Berlin\)/).waitFor();
+  const boxes = ap.locator('input[type="checkbox"][name="ids"]:not([disabled])');
+  const nBox = await boxes.count();
+  assert(nBox >= 1, "seçilebilir sipariş yok");
+  const ids = [];
+  for (let i = 0; i < nBox; i++) ids.push(await boxes.nth(i).getAttribute("value"));
+  for (const tur of ["toplama", "lieferschein"]) {
+    const res = await ap.request.get(
+      `${BASE}/admin/siparisler/belge?tur=${tur}&${ids.map((x) => `ids=${x}`).join("&")}`,
+    );
+    assert(res.status() === 200, `${tur} PDF durum ${res.status()}`);
+    const body = await res.body();
+    assert(body.subarray(0, 4).toString() === "%PDF", `${tur} PDF değil`);
+  }
+  // Müşteri oturumu ekip belgesine erişemez
+  const denied = await op.request.get(`${BASE}/admin/siparisler/belge?tur=toplama&ids=${ids[0]}`, {
+    maxRedirects: 0,
+  });
+  assert(denied.status() !== 200, "müşteri toplama listesini aldı");
+  await boxes.first().check();
+  const [tab] = await Promise.all([
+    ap.context().waitForEvent("page"),
+    ap.getByRole("button", { name: "Lieferschein (PDF)" }).click(),
+  ]);
+  await tab.waitForLoadState();
+  assert(/belge\?.*tur=lieferschein/.test(tab.url()), `Lieferschein sekmesi: ${tab.url()}`);
+  await tab.close();
+  await ap.getByRole("button", { name: "Etiket oluştur ve kargola" }).first().click();
+  await ap.getByText(/Etiket ve kargo: \d+ sipariş tamam/).waitFor();
+  s.ok();
+
+  s = step("Müşteri elle/B2B sipariş giriyor, kâr sütunu ve CSV");
+  await op.goto(`${BASE}/panel/siparisler`);
+  await op.locator("summary", { hasText: "Elle / B2B sipariş gir" }).click();
+  await op.locator("#mo-company").fill("Muster Handels GmbH");
+  await op.locator("#mo-name").fill("Max Muster");
+  await op.locator("#mo-street").fill("Hauptstraße 1");
+  await op.locator("#mo-zip").fill("10115");
+  await op.locator("#mo-city").fill("Berlin");
+  await op.getByLabel("Sipariş ürünü 1", { exact: true }).selectOption({ index: 1 });
+  await op.getByLabel("Sipariş ürünü 1 adedi").fill("1");
+  await op.getByLabel("Sipariş ürünü 1 birim fiyatı").fill("19,90");
+  await op.getByRole("button", { name: "Siparişi oluştur" }).click();
+  await op.getByText(/Sipariş oluşturuldu/).waitFor();
+  await op.locator("tbody tr", { hasText: "Elle / B2B" }).first().waitFor();
+  await op.getByRole("columnheader", { name: "Net kâr" }).waitFor();
+  const csv = await op.request.get(`${BASE}/panel/siparisler/csv`);
+  assert(csv.status() === 200, `CSV durum ${csv.status()}`);
+  const text = await csv.text();
+  assert(text.startsWith("\uFEFF") || text.includes("net_kar_eur"), "CSV başlığı yok");
+  assert(text.includes("Elle / B2B"), "elle sipariş CSV'de yok");
+  s.ok();
+
   s = step("İade kaydı ve işleme (satılabilir → stoğa dönüyor)");
   await ap.goto(`${BASE}/admin/iadeler`);
   await ap.locator("summary", { hasText: "İade kaydet" }).click();

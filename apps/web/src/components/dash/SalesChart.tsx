@@ -13,7 +13,7 @@ const NAME: Record<string, string> = {
   AMAZON: "Amazon.de",
   EBAY: "eBay.de",
   WEBSHOP: "Shopify",
-  MANUAL: "Manuel",
+  MANUAL: "Elle / B2B",
 };
 const COLOR: Record<string, string> = {
   AMAZON: "var(--chart-1)",

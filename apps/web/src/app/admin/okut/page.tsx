@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { can, isExternal, STAFF_ROLES } from "@avrupadasat/core/roles";
+import { PickConsole } from "@/components/panel/PickConsole";
 import { PutawayConsole } from "@/components/panel/PutawayConsole";
 import { Scanner } from "@/components/panel/Scanner";
 import { Card, PageHeader, Tabs } from "@/components/panel/ui";
 import { tenantScope } from "@/server/admin-data";
 import { db } from "@/server/db";
+import { pickState } from "@/server/fulfillment";
 import { requireStaff } from "@/server/session";
 import { listStocktakes } from "@/server/stocktake";
 
@@ -22,11 +24,11 @@ const MODES = [
 export default async function AdminScan({
   searchParams,
 }: {
-  searchParams: Promise<{ islem?: string }>;
+  searchParams: Promise<{ islem?: string; siparis?: string; sonuc?: string; hata?: string }>;
 }) {
   const s = await requireStaff("stock.read");
   const write = can(s.actor.role, "stock.write");
-  const { islem } = await searchParams;
+  const { islem, siparis, sonuc, hata } = await searchParams;
   const mode = MODES.find((m) => m.key === islem)?.key ?? "bilgi";
   const open =
     mode === "kabul"
@@ -40,6 +42,22 @@ export default async function AdminScan({
             stage: true,
             expectedAt: true,
             tenant: { select: { name: true } },
+          },
+        })
+      : [];
+  const pick = mode === "toplama" && siparis ? await pickState(s.actor, siparis) : null;
+  const pickQueue =
+    mode === "toplama" && !pick && can(s.actor.role, "order.write")
+      ? await db().order.findMany({
+          where: { ...tenantScope(s.actor), status: "ALLOCATED" },
+          orderBy: { orderedAt: "asc" },
+          take: 50,
+          select: {
+            id: true,
+            externalId: true,
+            orderedAt: true,
+            tenant: { select: { name: true } },
+            lines: { select: { quantity: true } },
           },
         })
       : [];
@@ -119,11 +137,50 @@ export default async function AdminScan({
         </Card>
       )}
       {mode === "toplama" && (
-        <Card>
-          <p className="muted" style={{ margin: 0 }}>
-            Okutarak toplama, toplama listesiyle birlikte (Faz 4c) bu sekmeye eklenecek.
-          </p>
-        </Card>
+        <>
+          {sonuc === "paket" && (
+            <p className="alert-ok" role="status">
+              Sipariş paketlendi. Sıradakini seçin.
+            </p>
+          )}
+          {hata && (
+            <p className="alert-err" role="alert">
+              {hata.slice(0, 200)}
+            </p>
+          )}
+          {pick ? (
+            <>
+              <p style={{ margin: "0 0 10px" }}>
+                <b className="mono">{pick.orderNo}</b> · {pick.tenantName} ·{" "}
+                <Link href="/admin/okut?islem=toplama">Başka sipariş</Link>
+              </p>
+              <PickConsole key={pick.id} state={pick} />
+            </>
+          ) : (
+            <Card title="Toplanacak siparişler (eskiden yeniye)">
+              {pickQueue.length === 0 ? (
+                <p className="muted" style={{ margin: 0 }}>
+                  Hazırlanacak sipariş yok.
+                </p>
+              ) : (
+                <ul className="ls">
+                  {pickQueue.map((o) => (
+                    <li key={o.id}>
+                      <div className="ls-main">
+                        <Link href={`/admin/okut?islem=toplama&siparis=${o.id}`}>
+                          {o.externalId}
+                        </Link>
+                        <small>
+                          {o.tenant.name} · {o.lines.reduce((n, l) => n + l.quantity, 0)} adet
+                        </small>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+        </>
       )}
     </>
   );

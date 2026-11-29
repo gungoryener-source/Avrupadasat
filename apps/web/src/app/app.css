@@ -3918,3 +3918,26 @@
 .app2 .pa-steps li.done {
   text-decoration: line-through;
 }
+
+/* Sipariş kuyruğu: toplu işlem çubuğu */
+.app2 .bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.app2 .mo-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px 120px auto;
+  gap: 8px;
+  align-items: center;
+}
+@media (max-width: 760px) {
+  .app2 .mo-row {
+    grid-template-columns: 1fr 1fr auto;
+  }
+  .app2 .mo-row select {
+    grid-column: 1 / -1;
+  }
+}
