@@ -26,7 +26,12 @@ const nextConfig: NextConfig = {
   // Belge yükleme sınırı 10 MB (sunucuda ayrıca doğrulanır)
   experimental: { serverActions: { bodySizeLimit: "11mb" } },
   reactStrictMode: true,
-  transpilePackages: ["@avrupadasat/core", "@avrupadasat/ui", "@avrupadasat/db", "@avrupadasat/outbox"],
+  transpilePackages: [
+    "@avrupadasat/core",
+    "@avrupadasat/ui",
+    "@avrupadasat/db",
+    "@avrupadasat/outbox",
+  ],
   serverExternalPackages: ["@node-rs/argon2", "pg", "@prisma/adapter-pg", "nodemailer"],
   outputFileTracingIncludes: {
     "/**": ["./assets/fonts/**"],
