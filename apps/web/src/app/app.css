@@ -3821,3 +3821,92 @@
   padding: 8px 10px;
   margin: 8px 0;
 }
+
+/* Ürün kartı formu */
+.app2 .pc-group {
+  border: 0;
+  padding: 0;
+  margin: 0 0 4px;
+  display: grid;
+  gap: 8px;
+}
+.app2 .pc-group legend {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--mute);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+.app2 .pc-group .form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px 12px;
+}
+
+/* ASN ürün tablosu */
+.app2 .asn-rows {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.app2 .asn-rows legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+.app2 .asn-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Okutarak mal kabul */
+.app2 .rc {
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .app2 .rc {
+    grid-template-columns: 1fr;
+  }
+}
+.app2 .rc-scan input#rc-code {
+  font-size: 18px;
+  padding: 12px;
+}
+.app2 tr.rc-done td:first-child {
+  box-shadow: inset 3px 0 0 var(--ok, #1f9d6b);
+}
+.app2 input.rc-need {
+  border-color: var(--warn, #c98a00);
+  background: #fff8e6;
+}
+
+/* Raf değişikliği adımları */
+.app2 .pa-steps {
+  display: flex;
+  gap: 16px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  counter-reset: s;
+  font-size: 14px;
+}
+.app2 .pa-steps li {
+  counter-increment: s;
+  color: var(--mute);
+}
+.app2 .pa-steps li::before {
+  content: counter(s) ". ";
+}
+.app2 .pa-steps li.current {
+  color: var(--ink);
+  font-weight: 600;
+}
+.app2 .pa-steps li.done {
+  text-decoration: line-through;
+}

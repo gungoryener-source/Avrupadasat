@@ -36,8 +36,24 @@ function Result({ state }: { state: PanelState }) {
   );
 }
 
-export function AsnForm() {
+type AsnRow = { key: number; sku: string; qty: string };
+
+/**
+ * Sevkiyat bildirimi (ASN): ürünler katalogdan seçilir, adet girilir (CSV yükleme de var).
+ * Tablo gizli "lines" alanına "SKU;adet" olarak yazılır; sunucu aynı ayrıştırıcıyı kullanır.
+ */
+export function AsnForm({ products }: { products: { sku: string; name: string }[] }) {
   const [state, action] = useActionState(createAsnAction, undefined);
+  const [rows, setRows] = useState<AsnRow[]>([{ key: 1, sku: "", qty: "" }]);
+  const seq = useRef(1);
+  const set = (key: number, patch: Partial<AsnRow>) =>
+    setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+  const used = new Set(rows.map((r) => r.sku).filter(Boolean));
+  const lines = rows
+    .filter((r) => r.sku && r.qty)
+    .map((r) => `${r.sku};${r.qty}`)
+    .join("\n");
+  const total = rows.reduce((a, r) => a + (Number(r.qty) > 0 ? Number(r.qty) : 0), 0);
   return (
     <form action={action} className="card form">
       <h2 style={{ margin: 0, fontSize: 19 }}>Yeni sevkiyat bildir (ASN)</h2>
@@ -62,8 +78,20 @@ export function AsnForm() {
           <input id="origin" name="origin" placeholder="ör. Bursa fabrika" />
         </div>
         <div className="field">
-          <label htmlFor="carrier">Taşıyıcı</label>
-          <input id="carrier" name="carrier" />
+          <label htmlFor="carrier">Nakliye firması</label>
+          <input id="carrier" name="carrier" maxLength={80} />
+        </div>
+        <div className="field">
+          <label htmlFor="cmrNo">CMR no</label>
+          <input id="cmrNo" name="cmrNo" maxLength={40} />
+        </div>
+        <div className="field">
+          <label htmlFor="customsRef">Gümrük beyannamesi no (MRN)</label>
+          <input id="customsRef" name="customsRef" maxLength={40} />
+        </div>
+        <div className="field">
+          <label htmlFor="freightCost">Nakliye maliyeti (€)</label>
+          <input id="freightCost" name="freightCost" inputMode="decimal" placeholder="0,00" />
         </div>
         <div className="field">
           <label htmlFor="pallets">Palet</label>
@@ -74,15 +102,66 @@ export function AsnForm() {
           <input id="cartons" name="cartons" type="number" min={0} defaultValue={10} required />
         </div>
       </div>
-      <div className="field">
-        <label htmlFor="lines">Ürünler (her satır: SKU;adet)</label>
-        <textarea
-          id="lines"
-          name="lines"
-          rows={5}
-          placeholder={"HV-50x90-BEYAZ;240\nHV-70x140-GRI;120"}
-        />
-      </div>
+      <fieldset className="asn-rows">
+        <legend>Ürünler</legend>
+        {products.length === 0 && (
+          <p className="muted" style={{ margin: 0 }}>
+            Önce ürün kartlarınızı oluşturun (Depo ve Stok) veya CSV yükleyin.
+          </p>
+        )}
+        {products.length > 0 &&
+          rows.map((r, i) => (
+            <div className="asn-row" key={r.key}>
+              <select
+                aria-label={`Ürün ${i + 1}`}
+                value={r.sku}
+                onChange={(e) => set(r.key, { sku: e.target.value })}
+              >
+                <option value="">Ürün seçin</option>
+                {products.map((p) => (
+                  <option key={p.sku} value={p.sku} disabled={used.has(p.sku) && p.sku !== r.sku}>
+                    {p.sku} · {p.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                aria-label={`Ürün ${i + 1} adedi`}
+                type="number"
+                min={1}
+                placeholder="Adet"
+                value={r.qty}
+                onChange={(e) => set(r.key, { qty: e.target.value })}
+              />
+              <button
+                type="button"
+                className="linklike"
+                aria-label={`Satır ${i + 1} sil`}
+                disabled={rows.length === 1}
+                onClick={() => setRows((x) => x.filter((y) => y.key !== r.key))}
+              >
+                Sil
+              </button>
+            </div>
+          ))}
+        {products.length > 0 && (
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn btn-o btn-sm"
+              onClick={() => setRows((x) => [...x, { key: ++seq.current, sku: "", qty: "" }])}
+              disabled={rows.length >= products.length}
+            >
+              + Ürün ekle
+            </button>
+            {total > 0 && (
+              <span className="muted" style={{ fontSize: 13 }}>
+                Toplam {total} adet
+              </span>
+            )}
+          </div>
+        )}
+        <input type="hidden" name="lines" value={lines} />
+      </fieldset>
       <div className="field">
         <label htmlFor="linesFile">veya CSV yükleyin (başlıklar: sku;adet)</label>
         <input id="linesFile" name="linesFile" type="file" accept=".csv,text/csv" />
@@ -272,8 +351,12 @@ export function CatalogForm() {
     <form action={action} className="card form">
       <h2 style={{ margin: 0, fontSize: 19 }}>Ürün kartlarını içe aktar</h2>
       <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-        CSV başlıkları: <span className="mono">sku;ad;ean</span>. Stok miktarı depoda sayımla
-        girilir.
+        Zorunlu başlıklar: <span className="mono">sku;ad</span>. İsteğe bağlı:{" "}
+        <span className="mono">
+          ean;gtip;mensei;net_g;brut_g;uzunluk_mm;genislik_mm;yukseklik_mm;maliyet;fiyat;kategori;uretici;ab_sorumlu;uyari
+        </span>
+        . Tutarlar € (ör. 12,50). Hatalı satırlar atlanır ve satır numarasıyla listelenir. Stok
+        miktarı depoda sayımla girilir.
       </p>
       <Result state={state} />
       <div className="field">

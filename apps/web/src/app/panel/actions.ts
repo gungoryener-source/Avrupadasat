@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { DocumentKind } from "@avrupadasat/db";
 import { DOCUMENT_KINDS } from "@avrupadasat/core/documents";
+import { parseEuroToCents } from "@avrupadasat/core/product";
 import { notifyDocumentUploaded, uploadDocument } from "@/server/documents";
 import { MAX_UPLOAD_BYTES } from "@/server/files";
 import { inviteMember, removeMember } from "@/server/members";
@@ -39,6 +40,11 @@ export async function createAsnAction(_: PanelState, fd: FormData): Promise<Pane
         reference: String(fd.get("reference") ?? ""),
         origin: String(fd.get("origin") ?? "") || undefined,
         carrier: String(fd.get("carrier") ?? "") || undefined,
+        cmrNo: String(fd.get("cmrNo") ?? "") || undefined,
+        customsRef: String(fd.get("customsRef") ?? "") || undefined,
+        freightCostCents: fd.get("freightCost")
+          ? (parseEuroToCents(String(fd.get("freightCost"))) ?? -1)
+          : undefined,
         expectedAt: fd.get("expectedAt") ? new Date(String(fd.get("expectedAt"))) : undefined,
         pallets: Number(fd.get("pallets") ?? 0),
         cartons: Number(fd.get("cartons") ?? 0),

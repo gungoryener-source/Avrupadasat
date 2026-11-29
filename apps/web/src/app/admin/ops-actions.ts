@@ -6,6 +6,8 @@ import { canAccessTenant } from "@avrupadasat/core/roles";
 import { registrationSteps } from "@avrupadasat/core/events";
 import { audit } from "@/server/audit";
 import { db } from "@/server/db";
+import { missingDocs } from "@/server/documents";
+import { assignReceiveLocations } from "@/server/receiving";
 import { updateRegistrationStep } from "@/server/registration";
 import { requireStaff } from "@/server/session";
 import {
@@ -91,6 +93,15 @@ export async function advanceStageAction(fd: FormData) {
     })
     .parse(Object.fromEntries(fd));
   const s = await scoped("shipment.write", input.tenantId);
+  // Belgesi eksik sevkiyat ileri aşamaya geçirilirken açık onay istenir
+  if (input.stage !== "FABRIKA" && fd.get("force") !== "on") {
+    const docs = await db().document.findMany({
+      where: { tenantId: input.tenantId, shipmentId: input.shipmentId, internal: false },
+      select: { kind: true },
+    });
+    if (missingDocs(docs.map((d) => d.kind)).length)
+      redirect(`/admin/sevkiyatlar/${input.shipmentId}?uyari=belge#asama`);
+  }
   await advanceStage(input.tenantId, input.shipmentId, input.stage, input.note || null, s.userId);
   revalidatePath(`/admin/sevkiyatlar/${input.shipmentId}`);
 }
@@ -110,6 +121,16 @@ export async function receiveAction(fd: FormData) {
       });
     }
   }
+  // Raf ataması zorunlu (sağlam kabul edilen her ürün için)
+  const provided: Record<string, string> = {};
+  for (const c of counts) provided[c.sku] = String(fd.get(`l:${c.sku}`) ?? "");
+  const loc = await assignReceiveLocations(
+    s.actor,
+    tenantId,
+    counts.filter((c) => c.receivedQty - c.damagedQty > 0).map((c) => c.sku),
+    provided,
+  );
+  if (!loc.ok) redirect(`/admin/sevkiyatlar/${shipmentId}?hata=${encodeURIComponent(loc.error)}`);
   await receiveShipment(tenantId, shipmentId, counts, s.userId);
   revalidatePath(`/admin/sevkiyatlar/${shipmentId}`);
 }
@@ -154,6 +175,9 @@ export async function transportAction(fd: FormData) {
       carrier: z.string().max(80).optional(),
       trackingNo: z.string().max(40).optional(),
       expectedAt: z.string().max(10).optional(),
+      cmrNo: z.string().max(40).optional(),
+      customsRef: z.string().max(40).optional(),
+      freightCost: z.string().max(20).optional(),
     })
     .parse(Object.fromEntries(fd));
   const s = await scoped("shipment.write", input.tenantId);

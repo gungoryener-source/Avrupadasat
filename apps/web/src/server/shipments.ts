@@ -1,5 +1,11 @@
 import { assertEuPartyForInbound } from "./eu-party";
 import { shipmentStages } from "@avrupadasat/core/events";
+import {
+  normalizeProduct,
+  parseEuroToCents,
+  PRODUCT_CSV_HEADERS,
+  type ProductValues,
+} from "@avrupadasat/core/product";
 import { forTenant, type ShipmentStage } from "@avrupadasat/db";
 import { z } from "zod";
 import { audit } from "./audit";
@@ -11,6 +17,10 @@ export const asnInput = z.object({
   reference: z.string().trim().min(2).max(60),
   origin: z.string().trim().max(80).optional(),
   carrier: z.string().trim().max(80).optional(),
+  cmrNo: z.string().trim().max(40).optional(),
+  customsRef: z.string().trim().max(40).optional(),
+  /** Nakliye maliyeti (euro cent) */
+  freightCostCents: z.number().int().min(0).max(100_000_000).optional(),
   expectedAt: z.coerce.date().optional(),
   pallets: z.coerce.number().int().min(0).max(500),
   cartons: z.coerce.number().int().min(0).max(100_000),
@@ -66,6 +76,9 @@ export async function createAsn(tenantId: string, input: AsnInput, actorUserId: 
         reference: data.reference,
         origin: data.origin ?? null,
         carrier: data.carrier ?? null,
+        cmrNo: data.cmrNo || null,
+        customsRef: data.customsRef || null,
+        freightCostCents: data.freightCostCents ?? null,
         expectedAt: data.expectedAt ?? null,
         pallets: data.pallets,
         cartons: data.cartons,
@@ -233,31 +246,41 @@ export async function importCatalog(tenantId: string, csvText: string, actorUser
   if (rows.length > 5000) return { created, updated, errors: ["En fazla 5000 satır"] };
   const t = forTenant(db(), tenantId);
   for (const [i, r] of rows.entries()) {
+    const line = i + 2;
     const sku = (r.sku ?? "").trim();
     const name = (r.ad ?? r.urunadi ?? r.name ?? "").trim();
     const ean = (r.ean ?? r.barkod ?? "").trim();
     if (!sku || sku.length > 60) {
-      errors.push(`Satır ${i + 2}: SKU eksik veya çok uzun`);
+      errors.push(`Satır ${line}: SKU eksik veya çok uzun`);
       continue;
     }
     if (!name) {
-      errors.push(`Satır ${i + 2}: ürün adı eksik (${sku})`);
+      errors.push(`Satır ${line}: ürün adı eksik (${sku})`);
       continue;
     }
     if (ean && !/^\d{8,14}$/.test(ean)) {
-      errors.push(`Satır ${i + 2}: EAN 8–14 rakam olmalı (${sku})`);
+      errors.push(`Satır ${line}: EAN 8–14 rakam olmalı (${sku})`);
+      continue;
+    }
+    // Ürün kartı alanları (GTİP, menşe, ağırlık, ölçü, fiyat, GPSR, kategori) — yalnız sütun varsa
+    const input: ProductValues = {};
+    for (const [h, f] of Object.entries(PRODUCT_CSV_HEADERS)) if (h in r) input[f] = r[h] ?? "";
+    const p = normalizeProduct(input);
+    const fieldErrors = Object.values(p.errors);
+    if (fieldErrors.length) {
+      errors.push(`Satır ${line} (${sku}): ${fieldErrors.join("; ")}`);
       continue;
     }
     const existing = await t.stockItem.findFirst({ where: { sku } });
     if (existing) {
       await t.stockItem.update({
         where: { id: existing.id },
-        data: { name: name.slice(0, 200), ean: ean || null },
+        data: { name: name.slice(0, 200), ean: ean || null, ...p.data },
       });
       updated++;
     } else {
       await t.stockItem.create({
-        data: { sku, name: name.slice(0, 200), ean: ean || null } as never,
+        data: { sku, name: name.slice(0, 200), ean: ean || null, ...p.data } as never,
       });
       created++;
     }
@@ -323,7 +346,15 @@ export async function importStockCounts(tenantId: string, csvText: string, actor
 export async function updateShipmentTransport(
   tenantId: string,
   shipmentId: string,
-  input: { carrier?: string; trackingNo?: string; expectedAt?: string },
+  input: {
+    carrier?: string;
+    trackingNo?: string;
+    expectedAt?: string;
+    cmrNo?: string;
+    customsRef?: string;
+    /** € metni (ör. "450,00"); boş = kaldır */
+    freightCost?: string;
+  },
   actorUserId: string,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const t = forTenant(db(), tenantId);
@@ -334,12 +365,20 @@ export async function updateShipmentTransport(
     return { ok: false, reason: "Takip no 6–40 harf/rakam olmalı" };
   const eta = input.expectedAt ? new Date(`${input.expectedAt}T12:00:00Z`) : null;
   if (eta && Number.isNaN(eta.getTime())) return { ok: false, reason: "Geçersiz tarih" };
+  const cost = input.freightCost?.trim() ? parseEuroToCents(input.freightCost) : null;
+  if (input.freightCost?.trim() && cost == null)
+    return { ok: false, reason: "Nakliye maliyeti geçerli bir tutar olmalı (ör. 450,00)" };
   await t.shipment.update({
     where: { id: sh.id },
     data: {
       carrier: input.carrier?.trim().slice(0, 80) || null,
       trackingNo: tracking || null,
       expectedAt: eta,
+      ...(input.cmrNo !== undefined ? { cmrNo: input.cmrNo.trim().slice(0, 40) || null } : {}),
+      ...(input.customsRef !== undefined
+        ? { customsRef: input.customsRef.trim().slice(0, 40) || null }
+        : {}),
+      ...(input.freightCost !== undefined ? { freightCostCents: cost } : {}),
     },
   });
   await audit({

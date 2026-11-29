@@ -186,6 +186,58 @@ async function upgradeDemo() {
     }
     await syncSystemTasks(t.id);
   }
+  await upgradeDemoFaz4();
+}
+
+/**
+ * Faz 3–4 demo yükseltmesi (yalnız boş alanlar; tekrar çalışması zararsız):
+ * - Aktif demo firmada (Yıldız Tekstil GmbH) yeni kuruluş adımları tamamlanmış görünür
+ * - Ürün kartları (GTİP, menşe, ağırlık, fiyat, GPSR) ve raf atamaları
+ * Değerler kurgusaldır.
+ */
+async function upgradeDemoFaz4() {
+  const t = await db().tenant.findUnique({ where: { slug: "yildiz-tekstil" } });
+  if (!t) return;
+  for (const step of ["GEWERBE", "TRANSPARENZ", "BANKA", "GPSR_SORUMLU"] as const)
+    await db().registrationTask.upsert({
+      where: { tenantId_step: { tenantId: t.id, step } },
+      create: { tenantId: t.id, step, status: "TAMAM", note: "Tamamlandı" },
+      update: {},
+    });
+  if (!t.ibanEnc)
+    // Kurgusal, kontrol hanesi geçerli örnek IBAN (ISO 13616 örneği)
+    await db().tenant.update({
+      where: { id: t.id },
+      data: { ibanEnc: encryptField("DE89370400440532013000"), vatFrequency: "MONTHLY" },
+    });
+  const items = await db().stockItem.findMany({
+    where: { tenantId: t.id },
+    orderBy: { sku: "asc" },
+  });
+  let n = 0;
+  for (const [i, it] of items.entries()) {
+    const data: Prisma.StockItemUpdateInput = {};
+    if (!it.location)
+      data.location = `A-${String(Math.floor(i / 4) + 1).padStart(2, "0")}-${String((i % 4) + 1).padStart(2, "0")}`;
+    if (!it.hsCode) {
+      const towel = it.sku.startsWith("HV");
+      data.hsCode = towel ? "63026000" : it.sku.startsWith("BRN") ? "63022100" : "63049200";
+      data.originCountry = "TR";
+      data.category = "tekstil";
+      data.netWeightG = towel ? 450 : 1200;
+      data.grossWeightG = towel ? 500 : 1350;
+      data.costCents = towel ? 520 : 1450;
+      data.priceCents = towel ? 1990 : 4990;
+      data.gpsrManufacturer = "Yıldız Tekstil San. Tic. A.Ş. (Demo), Denizli, Türkiye";
+      data.gpsrResponsible = "Yıldız Tekstil GmbH (Demo), Musterstraße 1, 10115 Berlin";
+      data.gpsrWarnings = "İlk kullanımdan önce ayrı yıkayın.";
+    }
+    if (Object.keys(data).length) {
+      await db().stockItem.update({ where: { id: it.id }, data });
+      n++;
+    }
+  }
+  if (n) console.info(`Demo yükseltme (Faz 4): ${n} ürün kartı / raf`);
 }
 
 async function main() {

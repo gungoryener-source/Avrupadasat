@@ -360,21 +360,27 @@ model RegistrationTask {
 }
 
 model Shipment {
-  id         String        @id @default(cuid())
-  tenantId   String
-  reference  String
-  stage      ShipmentStage @default(FABRIKA)
-  pallets    Int           @default(0)
-  cartons    Int           @default(0)
-  origin     String?
-  carrier    String?
+  id               String        @id @default(cuid())
+  tenantId         String
+  reference        String
+  stage            ShipmentStage @default(FABRIKA)
+  pallets          Int           @default(0)
+  cartons          Int           @default(0)
+  origin           String?
+  carrier          String?
   /// Taşıyıcı (nakliyeci/kargo) takip numarası
-  trackingNo String?
-  expectedAt DateTime?
-  receivedAt DateTime?
-  notes      String?
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  trackingNo       String?
+  /// CMR (karayolu taşıma senedi) numarası
+  cmrNo            String?
+  /// Gümrük beyannamesi numarası (ör. MRN)
+  customsRef       String?
+  /// Nakliye maliyeti (euro cent)
+  freightCostCents Int?
+  expectedAt       DateTime?
+  receivedAt       DateTime?
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   events    ShipmentEvent[]
@@ -405,6 +411,25 @@ model StockItem {
   imageType         String?
   /// Almanca ürün içeriği onaylandı mı (Aşama 5'te içerik üretimiyle dolar)
   contentApprovedAt DateTime?
+  /// Ürün kartı (Faz 4): gümrük, lojistik, fiyat ve GPSR alanları
+  /// GTİP / HS kodu (6–10 rakam)
+  hsCode            String?
+  /// Menşe ülkesi (ISO 3166-1 alfa-2, ör. TR)
+  originCountry     String?
+  netWeightG        Int?
+  grossWeightG      Int?
+  lengthMm          Int?
+  widthMm           Int?
+  heightMm          Int?
+  /// Birim maliyet ve satış fiyatı (euro cent)
+  costCents         Int?
+  priceCents        Int?
+  /// GPSR: üretici (ad, adres), AB sorumlu kişi, güvenlik uyarıları
+  gpsrManufacturer  String?
+  gpsrResponsible   String?
+  gpsrWarnings      String?
+  /// Ürün kategorisi (core/categories; parti/SKT zorunluluğu buna göre)
+  category          String?
   updatedAt         DateTime  @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -483,13 +508,16 @@ model ShipmentEvent {
 
 /// ASN (gelen sevkiyat bildirimi) satırı
 model AsnLine {
-  id          String @id @default(cuid())
-  tenantId    String
-  shipmentId  String
-  sku         String
-  quantity    Int
-  receivedQty Int?
-  damagedQty  Int    @default(0)
+  id             String @id @default(cuid())
+  tenantId       String
+  shipmentId     String
+  sku            String
+  quantity       Int
+  receivedQty    Int?
+  damagedQty     Int    @default(0)
+  /// Okutarak sayım taslağı (mal kabul tamamlanana kadar; birden çok cihazdan artırılabilir)
+  countedQty     Int    @default(0)
+  countedDamaged Int    @default(0)
 
   shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
 

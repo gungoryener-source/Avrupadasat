@@ -6,15 +6,9 @@ import { submitLeadAction, type LeadState } from "@/app/(site)/lead-action";
 import { adsConsentGiven, track } from "@/components/consent";
 import { Submit } from "./Submit";
 
-export const CATEGORY_LABEL: Record<(typeof productCategories)[number], string> = {
-  tekstil: "Tekstil ve ev tekstili",
-  mobilya: "Mobilya",
-  gida: "Gıda",
-  kozmetik: "Kozmetik ve kişisel bakım",
-  "ev-mutfak": "Ev ve mutfak",
-  elektronik: "Elektronik",
-  diger: "Diğer",
-};
+import { CATEGORY_LABEL } from "@avrupadasat/core/categories";
+
+export { CATEGORY_LABEL };
 
 const ATTR_STORAGE = "as_attr";
 

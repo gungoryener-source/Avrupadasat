@@ -12,7 +12,9 @@ import { db } from "@/server/db";
 import { STAGE_LABEL } from "@/server/labels";
 import { requireClient } from "@/server/session";
 import { incomingBySku, listMovements } from "@/server/stock";
-import { lowStockAction, productImageAction } from "../../../portal-actions";
+import { ProductCardForm } from "@/components/panel/ProductCardForm";
+import { lookupTariff } from "@/server/taric";
+import { lowStockAction, productCardAction, productImageAction } from "../../../portal-actions";
 
 export const metadata = { title: "Ürün" };
 
@@ -29,7 +31,7 @@ export default async function ProductPage({
   // Kiracı kapsamlı sorgu: başka firmanın ürün kimliği burada bulunamaz
   const item = await t.stockItem.findFirst({ where: { id } });
   if (!item) notFound();
-  const [mv, incoming, inbound] = await Promise.all([
+  const [mv, incoming, inbound, tariff] = await Promise.all([
     listMovements(s.actor.tenantId, {
       sku: item.sku,
       page: pageNum((await searchParams).sayfa),
@@ -40,6 +42,8 @@ export default async function ProductPage({
       where: { sku: item.sku, receivedQty: null, shipment: { stage: { not: "DEPO_KABUL" } } },
       include: { shipment: { select: { id: true, reference: true, stage: true } } },
     }),
+    // Kayıtlı GTİP ile gümrük özeti (yerel TARIC verisi)
+    item.hsCode ? lookupTariff(item.hsCode) : Promise.resolve(null),
   ]);
   const write = can(s.actor.role, "catalog.write");
   const available = item.quantity - item.reserved;
@@ -79,6 +83,15 @@ export default async function ProductPage({
               <div className="st-v">{available}</div>
             </div>
           </div>
+          <Card title="Ürün kartı">
+            {write ? (
+              <ProductCardForm item={item} action={productCardAction} />
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>
+                Ürün kartını yalnız firma yöneticisi düzenleyebilir.
+              </p>
+            )}
+          </Card>
           {inbound.length > 0 && (
             <Card title="Yoldaki sevkiyatlar">
               <ul className="ls">
@@ -102,13 +115,44 @@ export default async function ProductPage({
         <div className="grid" style={{ alignContent: "start" }}>
           <LabelCard id={item.id} code={item.labelCode} />
           <Card title="Gümrük sorgusu">
-            <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
-              Ürünün tarife numarasıyla (GTİP) Türkiye&apos;den Almanya&apos;ya ithalatta geçerli
-              gümrük vergisini, belgeleri ve ürün şartlarını AB&apos;nin resmî kaynaklarında görün.
-            </p>
-            <Link className="btn btn-o btn-sm" href="/urunum-avrupaya-uygun-mu#tarife">
-              Tarife numarasıyla sorgula
+            {tariff?.ok ? (
+              <dl className="kv" style={{ marginTop: 0 }}>
+                <dt>GTİP</dt>
+                <dd className="mono">{tariff.result.code}</dd>
+                <dt>Türkiye menşeli</dt>
+                <dd>
+                  {tariff.result.headline ? (
+                    <b>{tariff.result.headline.duty}</b>
+                  ) : (
+                    "Öne çıkan oran yok"
+                  )}
+                  {tariff.result.hasDefence && (
+                    <Badge tone="red">Ek vergi / anti-damping olabilir</Badge>
+                  )}
+                </dd>
+                <dt>Üçüncü ülke</dt>
+                <dd>{tariff.result.thirdCountryDuty ?? "—"}</dd>
+              </dl>
+            ) : item.hsCode ? (
+              <p className="alert-warn" style={{ marginTop: 0 }}>
+                Kayıtlı GTİP ({item.hsCode}) tarife verisinde bulunamadı. Numarayı kontrol edin.
+              </p>
+            ) : (
+              <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+                Ürün kartına GTİP girince Türkiye&apos;den ithalatta uygulanan gümrük vergisi burada
+                görünür.
+              </p>
+            )}
+            <Link
+              className="btn btn-o btn-sm"
+              href={`/urunum-avrupaya-uygun-mu${item.hsCode ? `?gtip=${item.hsCode}` : ""}#tarife`}
+            >
+              Ayrıntılı sorgu
             </Link>
+            <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>
+              Kaynak: AB TARIC verisi. Bilgilendirme amaçlıdır; kesin sınıflandırma gümrük
+              müşavirince yapılır.
+            </p>
           </Card>
           <Card title="Ürün görseli">
             {item.imageKey ? (

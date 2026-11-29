@@ -1,5 +1,6 @@
 import { SitePage } from "@/components/site/SiteChrome";
-import { TariffLookup } from "@/components/site/TariffLookup";
+import { Suspense } from "react";
+import { TariffLookup, TariffLookupFromQuery } from "@/components/site/TariffLookup";
 import { Wizard } from "@/components/site/Wizard";
 import { pageMeta } from "@/lib/seo";
 
@@ -30,7 +31,9 @@ export default function WizardPage() {
           Birliği durumunu, anti-damping önlemlerini ve istenen belgeleri AB&apos;nin resmî TARIC
           verisinden görün.
         </p>
-        <TariffLookup />
+        <Suspense fallback={<TariffLookup />}>
+          <TariffLookupFromQuery />
+        </Suspense>
       </div>
     </SitePage>
   );

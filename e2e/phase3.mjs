@@ -40,11 +40,26 @@ try {
   await op.getByLabel("Sevkiyat referansı").fill("E2E-ASN-1");
   await op.getByLabel("Palet").fill("2");
   await op.getByLabel("Koli").fill("30");
-  await op.getByLabel("Ürünler (her satır: SKU;adet)").fill("HV-50;200\nHV-70;100");
+  // Ürün tablosu: katalogdan seç + adet
+  await op.getByLabel("Ürün 1", { exact: true }).selectOption("HV-50");
+  await op.getByLabel("Ürün 1 adedi").fill("200");
+  await op.getByRole("button", { name: "+ Ürün ekle" }).click();
+  await op.getByLabel("Ürün 2", { exact: true }).selectOption("HV-70");
+  await op.getByLabel("Ürün 2 adedi").fill("100");
+  await op.getByText("Toplam 300 adet").waitFor();
+  await op.getByLabel("Nakliye maliyeti (€)").fill("450,00");
   await op.getByRole("button", { name: "Sevkiyatı bildir" }).click();
   await op.waitForURL(/\/panel\/sevkiyatlar\/[a-z0-9]+$/);
   const shipmentUrl = op.url();
-  await op.getByText(/Eksik: Ticari fatura, Çeki listesi, A\.TR/).waitFor();
+  // Eksik belgeler tek tek listelenir, her biri için yükleme bağlantısı vardır
+  const missBox = op.locator("#belgeler .alert-err");
+  await missBox.getByText("Eksik belgeler").waitFor();
+  const missList = await missBox.innerText();
+  assert(
+    ["Ticari fatura", "Çeki listesi", "A.TR", "CMR"].every((k) => missList.includes(k)),
+    `eksik liste: ${missList}`,
+  );
+  assert((await missBox.getByRole("link", { name: "Yükle" }).count()) === 4, "yükle bağlantıları");
   s.ok();
 
   s = step("Belge yükleme: sahte PDF (EXE) reddediliyor, gerçek PDF kabul ediliyor");
@@ -64,9 +79,9 @@ try {
     .getByText(/Yüklendi/)
     .waitFor();
   await op.reload();
-  const missText = await op.locator(".alert-err").first().textContent();
+  const missText = await op.locator("#belgeler .alert-err").innerText();
   assert(
-    missText.startsWith("Eksik:") && !missText.includes("A.TR"),
+    missText.includes("Eksik belgeler") && !missText.includes("A.TR"),
     `A.TR hâlâ eksik: ${missText}`,
   );
   s.ok();
@@ -140,9 +155,25 @@ try {
   await pp.getByLabel("Aşama", { exact: true }).selectOption("GUMRUK");
   await pp.getByLabel("Not (müşteri görür)").fill("Gümrük beyannamesi açıldı");
   await pp.getByRole("button", { name: "Kaydet ve müşteriye bildir" }).click();
+  // Belgesi eksik sevkiyat: açık onay istenir, onaysız aşama değişmez
+  await pp.waitForURL(/uyari=belge/);
+  assert((await pp.getByText("Gümrük beyannamesi açıldı").count()) === 0, "onaysız aşama değişti");
+  await pp.getByLabel("Aşama", { exact: true }).selectOption("GUMRUK");
+  await pp.getByLabel("Not (müşteri görür)").fill("Gümrük beyannamesi açıldı");
+  await pp.getByLabel("Eksik belgelere rağmen devam et").check();
+  await pp.getByRole("button", { name: "Kaydet ve müşteriye bildir" }).click();
   await pp.getByText("Gümrük beyannamesi açıldı").waitFor();
   await pp.getByLabel("HV-50 sayılan").fill("198");
   await pp.getByLabel("HV-50 hasarlı").fill("2");
+  // Raf ataması zorunlu: boşken reddedilir
+  await pp.getByRole("button", { name: /Mal kabulü tamamla/ }).click();
+  await pp.waitForURL(/hata=/);
+  await pp.getByText(/Raf ataması zorunlu: /).waitFor();
+  await pp.waitForLoadState("networkidle");
+  await pp.getByLabel("HV-50 sayılan").fill("198");
+  await pp.getByLabel("HV-50 hasarlı").fill("2");
+  await pp.getByLabel("HV-50 raf").fill("A-01-01");
+  await pp.getByLabel("HV-70 raf").fill("A-01-02");
   await pp.getByRole("button", { name: /Mal kabulü tamamla/ }).click();
   await pp.getByText("Mal kabul tamamlandı").waitFor();
   s.ok();
