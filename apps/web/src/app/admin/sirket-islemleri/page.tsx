@@ -1,3 +1,4 @@
+import { isExternal } from "@avrupadasat/core/roles";
 import Link from "next/link";
 import type { Prisma } from "@avrupadasat/db";
 import {
@@ -46,7 +47,7 @@ export default async function CompanyOps({
   const page = pageNum(q.sayfa);
   const size = 25;
   const where: Prisma.TenantWhereInput = {
-    ...(s.actor.role === "PARTNER" ? { id: { in: [...(s.actor.partnerTenantIds ?? [])] } } : {}),
+    ...(isExternal(s.actor.role) ? { id: { in: [...(s.actor.partnerTenantIds ?? [])] } } : {}),
     ...(q.durum === "sorun"
       ? { registration: { some: { status: "SORUN" } } }
       : q.durum === "tamam"

@@ -7,14 +7,22 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { canAccessTenant, type Permission } from "@avrupadasat/core/roles";
+import { canAccessTenant, documentKindsFor, type Permission } from "@avrupadasat/core/roles";
 import type { DocumentKind } from "@avrupadasat/db";
-import { upsertFiling, nextMonthlyVatDeadlines, updateCompany } from "@/server/company";
+import { upsertFiling, updateCompany } from "@/server/company";
+import { generateTaxCalendar } from "@/server/tax-calendar";
+import { audit } from "@/server/audit";
 import { db } from "@/server/db";
 import { DOC_KIND_LABEL, reviewDocument, uploadDocument } from "@/server/documents";
 import { markRead } from "@/server/notifications";
 import { clientIp, requireStaff } from "@/server/session";
-import { changePackage, changeStaffRole, inviteStaff, setStaffDisabled } from "@/server/staff";
+import {
+  changePackage,
+  changeStaffRole,
+  inviteStaff,
+  setPartnerAssignments,
+  setStaffDisabled,
+} from "@/server/staff";
 import { adjustStock, setLocation, setProductImage } from "@/server/stock";
 import { createTask, updateTask } from "@/server/tasks";
 import { createTicket, replyTicket, updateTicket } from "@/server/tickets";
@@ -151,6 +159,7 @@ export async function reviewDocAction(_: FormState, fd: FormData): Promise<FormS
   const exp = str(fd, "expiresAt");
   const r = await reviewDocument({
     actorUserId: s.userId,
+    actor: s.actor,
     id: str(fd, "id"),
     decision: decision.data,
     note: opt(fd, "note"),
@@ -176,6 +185,9 @@ export async function staffUploadDocAction(_: FormState, fd: FormData): Promise<
     .enum(Object.keys(DOC_KIND_LABEL) as [DocumentKind, ...DocumentKind[]])
     .safeParse(fd.get("kind"));
   if (!kind.success) return { error: "Belge türü seçin" };
+  const allowed = documentKindsFor(s.actor.role);
+  if (allowed && !allowed.includes(kind.data))
+    return { error: "Bu belge türünü yükleme yetkiniz yok" };
   const exp = str(fd, "expiresAt");
   const r = await uploadDocument({
     tenantId,
@@ -218,28 +230,27 @@ export async function upsertFilingAction(_: FormState, fd: FormData): Promise<Fo
   return { ok: "Beyan kaydedildi." };
 }
 
-/** Önümüzdeki 3 ayın aylık KDV ön beyanı satırlarını ekler (varsa dokunmaz) */
+/**
+ * Beyan takvimini oluşturur: firmanın sıklığına göre 12 aylık KDV ön beyanı, AB içi satış varsa ZM,
+ * yıllık beyan. Yalnız eksik dönemler eklenir. (USt-IdNr. tamamlanınca kendiliğinden de oluşur.)
+ */
 export async function addVatDeadlinesAction(_: FormState, fd: FormData): Promise<FormState> {
   const tenantId = str(fd, "tenantId");
   const s = await staffFor("tax.write", tenantId);
-  const ip = await clientIp();
-  let added = 0;
-  for (const d of nextMonthlyVatDeadlines(new Date(), 3)) {
-    const exists = await db().taxFiling.findUnique({
-      where: { tenantId_kind_period: { tenantId, kind: "UST_VA", period: d.period } },
-    });
-    if (exists) continue;
-    const r = await upsertFiling(
-      s.actor,
-      tenantId,
-      { kind: "UST_VA", period: d.period, dueAt: d.dueAt, status: "PENDING" },
-      ip,
-    );
-    if (r.ok) added++;
-  }
+  const r = await generateTaxCalendar(tenantId);
+  if (!r.ok) return { error: r.error };
+  await audit({
+    actorUserId: s.actor.userId,
+    tenantId,
+    action: "tax.updated",
+    entity: "TaxFiling",
+    entityId: null,
+    meta: { generated: r.added },
+    ip: await clientIp(),
+  });
   revalidatePath("/admin/vergi");
   refreshTenant(tenantId);
-  return { ok: added ? `${added} dönem eklendi.` : "Bu dönemler zaten takvimde." };
+  return { ok: r.added ? `${r.added} beyan dönemi eklendi.` : "Takvim zaten güncel." };
 }
 
 /* ---------- Şirket profili ---------- */
@@ -261,6 +272,10 @@ export async function updateCompanyAction(_: FormState, fd: FormData): Promise<F
     vatId: str(fd, "vatId"),
     eoriNumber: str(fd, "eoriNumber"),
     lucidNumber: str(fd, "lucidNumber"),
+    weeeNumber: str(fd, "weeeNumber"),
+    vatFrequency: opt(fd, "vatFrequency"),
+    intraEuSupplies: fd.get("intraEuSupplies") === "on",
+    sellsElectronics: fd.get("sellsElectronics") === "on",
     registeredAt: str(fd, "registeredAt"),
     representatives: reps,
   };
@@ -312,6 +327,16 @@ export async function staffRoleAction(_: FormState, fd: FormData): Promise<FormS
   if (!r.ok) return { error: r.error };
   revalidatePath("/admin/personel");
   return { ok: "Rol güncellendi; kişinin açık oturumları kapatıldı." };
+}
+
+/** Dış kullanıcının erişeceği firmalar (depo ortağı, vergi danışmanı, gümrük müşaviri) */
+export async function partnerAssignAction(_: FormState, fd: FormData): Promise<FormState> {
+  const s = await requireStaff("staff.manage");
+  const ids = fd.getAll("tenantIds").map(String).filter(Boolean);
+  const r = await setPartnerAssignments(s.actor, str(fd, "userId"), ids, await clientIp());
+  if (!r.ok) return { error: r.error };
+  revalidatePath("/admin/personel");
+  return { ok: `${ids.length} firma atandı; kişinin açık oturumları kapatıldı.` };
 }
 
 export async function staffDisableAction(_: FormState, fd: FormData): Promise<FormState> {

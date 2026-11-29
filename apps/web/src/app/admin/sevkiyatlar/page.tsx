@@ -1,3 +1,4 @@
+import { isExternal } from "@avrupadasat/core/roles";
 import Link from "next/link";
 import { fmtDate } from "@/components/AppShell";
 import { db } from "@/server/db";
@@ -13,8 +14,9 @@ export default async function AdminShipments({
 }) {
   const s = await requireStaff("shipment.read");
   const { firma, asama } = await searchParams;
-  const partnerScope =
-    s.actor.role === "PARTNER" ? { tenantId: { in: [...(s.actor.partnerTenantIds ?? [])] } } : {};
+  const partnerScope = isExternal(s.actor.role)
+    ? { tenantId: { in: [...(s.actor.partnerTenantIds ?? [])] } }
+    : {};
   const rows = await db().shipment.findMany({
     where: {
       ...partnerScope,

@@ -33,13 +33,16 @@ export default async function AdminDocs({
     ? (q.durum as DocReview)
     : "PENDING";
   const kind = q.tur && q.tur in DOC_KIND_LABEL ? (q.tur as DocumentKind) : undefined;
-  const r = await listPendingDocuments({
-    review,
-    kind,
-    q: q.q,
-    expiring: q.sure === "1",
-    page: pageNum(q.sayfa),
-  });
+  const r = await listPendingDocuments(
+    {
+      review,
+      kind,
+      q: q.q,
+      expiring: q.sure === "1",
+      page: pageNum(q.sayfa),
+    },
+    s.actor,
+  );
   return (
     <>
       <PageHeader

@@ -23,6 +23,13 @@ export function RegistrationStepForm({
   note,
   values,
   taxHint,
+  ibanHint,
+  dueAt,
+  assigneeId,
+  documentId,
+  notRequired,
+  staff,
+  docs,
 }: {
   tenantId: string;
   step: RegistrationStepKey;
@@ -31,10 +38,25 @@ export function RegistrationStepForm({
   values: Partial<Record<CompanyField, string>>;
   /** Kayıtlı vergi no (maskeli); şifreli alan formda gösterilmez */
   taxHint?: string | null;
+  /** Kayıtlı IBAN (maskeli) */
+  ibanHint?: string | null;
+  dueAt: string;
+  assigneeId: string | null;
+  documentId: string | null;
+  notRequired: boolean;
+  staff: { value: string; label: string }[];
+  docs: { value: string; label: string }[];
 }) {
   const [sel, setSel] = useState(status);
   const fields = STEP_FIELDS[step] as readonly CompanyField[];
-  const has = (f: CompanyField) => !!values[f] || (f === "taxNumber" && !!taxHint);
+  const has = (f: CompanyField) =>
+    !!values[f] || (f === "taxNumber" && !!taxHint) || (f === "iban" && !!ibanHint);
+  const hint = (f: CompanyField) =>
+    f === "taxNumber" && taxHint
+      ? `Kayıtlı: ${taxHint} — değiştirmek için yazın`
+      : f === "iban" && ibanHint
+        ? `Kayıtlı: ${ibanHint} — değiştirmek için yazın`
+        : COMPANY_FIELD_HINT[f];
   const showFields = fields.length > 0 && (sel === "TAMAM" || fields.some(has));
   return (
     <ActionForm action={updateRegistrationAction} className="form reg-form" resetOnOk={false}>
@@ -80,11 +102,7 @@ export function RegistrationStepForm({
                 name={`v_${f}`}
                 type={f === "registeredAt" ? "date" : "text"}
                 defaultValue={values[f] ?? ""}
-                placeholder={
-                  f === "taxNumber" && taxHint
-                    ? `Kayıtlı: ${taxHint} — değiştirmek için yazın`
-                    : COMPANY_FIELD_HINT[f]
-                }
+                placeholder={hint(f)}
                 required={sel === "TAMAM" && !has(f)}
                 autoComplete="off"
               />
@@ -93,6 +111,42 @@ export function RegistrationStepForm({
           ))}
         </div>
       )}
+      <details className="reg-more">
+        <summary>Tarih, sorumlu ve belge</summary>
+        <div className="reg-fields">
+          <div className="field">
+            <label htmlFor={`${step}-due`}>Hedef tarih</label>
+            <input id={`${step}-due`} name="dueAt" type="date" defaultValue={dueAt} />
+          </div>
+          <div className="field">
+            <label htmlFor={`${step}-as`}>Sorumlu</label>
+            <select id={`${step}-as`} name="assigneeId" defaultValue={assigneeId ?? ""}>
+              <option value="">Atanmadı</option>
+              {staff.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={`${step}-doc`}>Belge</label>
+            <select id={`${step}-doc`} name="documentId" defaultValue={documentId ?? ""}>
+              <option value="">Bağlı belge yok</option>
+              {docs.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <input type="hidden" name="notRequiredField" value="1" />
+          <label className="chk" style={{ alignSelf: "end" }}>
+            <input type="checkbox" name="notRequired" defaultChecked={notRequired} /> Bu firmada
+            gerekli değil
+          </label>
+        </div>
+      </details>
     </ActionForm>
   );
 }

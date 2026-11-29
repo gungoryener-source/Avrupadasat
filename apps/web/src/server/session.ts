@@ -2,7 +2,13 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { can, CLIENT_ROLES, STAFF_ROLES, type Permission } from "@avrupadasat/core/roles";
+import {
+  can,
+  CLIENT_ROLES,
+  isExternal,
+  type Permission,
+  STAFF_ROLES,
+} from "@avrupadasat/core/roles";
 import { readSession, twoFactorOff, type SessionInfo } from "./auth";
 import { env, SESSION_COOKIE, SESSION_DAYS } from "./env";
 
@@ -49,7 +55,7 @@ async function requireFull(next: string): Promise<SessionInfo> {
 export async function requireStaff(permission?: Permission, next = "/admin") {
   const s = await requireFull(next);
   const actor = s.actor!;
-  if (!STAFF_ROLES.includes(actor.role) && actor.role !== "PARTNER") redirect("/panel");
+  if (!STAFF_ROLES.includes(actor.role) && !isExternal(actor.role)) redirect("/panel");
   if (!s.twoFactorEnabled && !twoFactorOff()) redirect("/hesap/2fa");
   if (permission && !can(actor.role, permission)) redirect("/admin?hata=yetki");
   return { ...s, actor };

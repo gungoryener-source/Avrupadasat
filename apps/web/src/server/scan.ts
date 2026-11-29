@@ -2,13 +2,13 @@
  * Barkod okutma ve etiket basımı için ürün arama. Kapsam rol bazlıdır:
  * müşteri yalnız kendi firmasını, depo personeli (PARTNER) atandığı firmaları, ekip tüm firmaları görür.
  */
-import { STAFF_ROLES, canAccessTenant, type Actor } from "@avrupadasat/core/roles";
+import { type Actor, canAccessTenant, isExternal, STAFF_ROLES } from "@avrupadasat/core/roles";
 import type { Prisma } from "@avrupadasat/db";
 import { isLabelCode, normalizeScan } from "./barcode";
 import { db } from "./db";
 
 export function stockScope(actor: Actor): Prisma.StockItemWhereInput | null {
-  if (actor.role === "PARTNER") return { tenantId: { in: [...(actor.partnerTenantIds ?? [])] } };
+  if (isExternal(actor.role)) return { tenantId: { in: [...(actor.partnerTenantIds ?? [])] } };
   if (STAFF_ROLES.includes(actor.role)) return {};
   return actor.tenantId ? { tenantId: actor.tenantId } : null;
 }

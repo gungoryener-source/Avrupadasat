@@ -4,7 +4,7 @@
  * Şirketim, Vergi ve Muhasebe, ekip paneli müşteri detayı bu alanları aynı kayıttan okur.
  *
  * Biçimler yalnız yazım hatasını yakalamak içindir; resmî doğrulama yerine geçmez.
- * TODO(verify): EORI ve LUCID numara biçimleri gümrük müşaviri / LUCID kaydıyla teyit edilecek.
+ * TODO(verify): EORI, LUCID ve WEEE numara biçimleri ilgili kurum kayıtlarıyla teyit edilecek.
  */
 
 export type CompanyField =
@@ -14,7 +14,9 @@ export type CompanyField =
   | "taxNumber"
   | "vatId"
   | "eoriNumber"
-  | "lucidNumber";
+  | "lucidNumber"
+  | "iban"
+  | "weeeNumber";
 
 export const COMPANY_FIELD_LABEL: Record<CompanyField, string> = {
   registerNumber: "Sicil numarası",
@@ -24,6 +26,8 @@ export const COMPANY_FIELD_LABEL: Record<CompanyField, string> = {
   vatId: "USt-IdNr.",
   eoriNumber: "EORI numarası",
   lucidNumber: "LUCID kayıt numarası",
+  iban: "Şirket IBAN",
+  weeeNumber: "WEEE kayıt numarası",
 };
 
 export const COMPANY_FIELD_HINT: Partial<Record<CompanyField, string>> = {
@@ -33,6 +37,8 @@ export const COMPANY_FIELD_HINT: Partial<Record<CompanyField, string>> = {
   vatId: "DE123456789",
   eoriNumber: "DE1234567890123",
   lucidNumber: "DE1234567890123",
+  iban: "DE89 3704 0044 0532 0130 00",
+  weeeNumber: "DE 12345678",
 };
 
 /** Hangi adım "Tamam" olurken hangi alanları zorunlu kılar */
@@ -45,6 +51,12 @@ export const STEP_FIELDS = {
   UST_ID: ["vatId"],
   EORI: ["eoriNumber"],
   LUCID: ["lucidNumber"],
+  GEWERBE: [],
+  TRANSPARENZ: [],
+  BANKA: ["iban"],
+  WEEE: ["weeeNumber"],
+  GPSR_SORUMLU: [],
+  FISKAL_TEMSILCI: [],
 } as const satisfies Record<string, readonly CompanyField[]>;
 
 export type RegistrationStepKey = keyof typeof STEP_FIELDS;
@@ -94,6 +106,18 @@ export function normalizeCompanyField(
         ? { ok: true, value: c }
         : { ok: false, error: "EORI biçimi: DE + en çok 15 harf/rakam" };
     }
+    case "iban": {
+      const c = compact(v);
+      if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(c) || !ibanChecksumOk(c))
+        return { ok: false, error: "IBAN geçersiz (ülke kodu + kontrol hanesi doğrulanamadı)" };
+      return { ok: true, value: c };
+    }
+    case "weeeNumber": {
+      const c = compact(v);
+      return /^DE\d{8}$/.test(c)
+        ? { ok: true, value: `DE ${c.slice(2)}` }
+        : { ok: false, error: "WEEE kayıt no biçimi: DE + 8 rakam" };
+    }
     case "lucidNumber": {
       const c = compact(v);
       return /^DE\d{13}$/.test(c)
@@ -101,6 +125,22 @@ export function normalizeCompanyField(
         : { ok: false, error: "LUCID kayıt no biçimi: DE + 13 rakam" };
     }
   }
+}
+
+/** ISO 13616 mod-97 kontrolü */
+export function ibanChecksumOk(iban: string): boolean {
+  const r = (iban.slice(4) + iban.slice(0, 4))
+    .split("")
+    .map((ch) => (/[A-Z]/.test(ch) ? String(ch.charCodeAt(0) - 55) : ch))
+    .join("");
+  let mod = 0;
+  for (let i = 0; i < r.length; i += 7) mod = Number(String(mod) + r.slice(i, i + 7)) % 97;
+  return mod === 1;
+}
+
+/** IBAN'ı maskeli gösterir (yalnız son 4) */
+export function maskIban(iban: string): string {
+  return `${iban.slice(0, 4)} •••• •••• ${iban.slice(-4)}`;
 }
 
 /** Kayıtlı şirket değerlerine göre, "Tamam" görünen ama değeri eksik adımlar */

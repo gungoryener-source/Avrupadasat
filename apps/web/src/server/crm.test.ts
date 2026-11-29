@@ -107,7 +107,12 @@ describe.skipIf(!process.env.DATABASE_URL)("talep → teklif → onay → müşt
     expect(tenant.slug).toMatch(/^ege-zeytin-ltd-sti/);
     expect(tenant.memberships[0]).toMatchObject({ role: "CLIENT_OWNER" });
     expect(tenant.memberships[0]!.user.email).toBe(email);
-    expect(tenant.registration).toHaveLength(8);
+    // Koşullu adımlar: UG + gıda → Alman şirketi adımları var; mali temsilci ve WEEE yok
+    const steps = tenant.registration.map((r) => r.step);
+    expect(steps).toHaveLength(12);
+    expect(steps).toEqual(expect.arrayContaining(["GEWERBE", "TRANSPARENZ", "BANKA", "UST_ID"]));
+    expect(steps).not.toContain("FISKAL_TEMSILCI");
+    expect(steps).not.toContain("WEEE");
     expect(tenant.contracts[0]).toMatchObject({
       signerName: "Ayşe Yılmaz",
       signerIp: "203.0.113.5",

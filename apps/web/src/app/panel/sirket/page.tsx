@@ -3,6 +3,7 @@ import { STEP_LABEL, STEP_STATUS } from "@/server/labels";
 import { registrationState } from "@/server/panel";
 import { syncSystemTasks } from "@/server/system-tasks";
 import { pendingRegistrations } from "@avrupadasat/core/eu-party";
+import { STEP_DOC_KIND } from "@avrupadasat/core/registration-rules";
 import { can } from "@avrupadasat/core/roles";
 import { getEuParty } from "@/server/eu-party";
 import { requireClient } from "@/server/session";
@@ -19,6 +20,7 @@ export default async function CompanyPage() {
     getEuParty(s.actor.tenantId),
   ]);
   const pending = party ? pendingRegistrations(party) : [];
+  const canUpload = can(s.actor.role, "document.write");
   return (
     <>
       <h1>Şirket kuruluşu ve kayıtlar</h1>
@@ -38,7 +40,16 @@ export default async function CompanyPage() {
                 {t.value && <span className="mono">{t.value}</span>}
                 <span>
                   {t.note ?? ""} {t.status !== "BEKLIYOR" && `· ${fmtDate(t.updatedAt)}`}
+                  {t.dueAt && t.status !== "TAMAM" && ` · hedef ${fmtDate(t.dueAt)}`}
                 </span>
+                {t.status !== "TAMAM" && STEP_DOC_KIND[t.step] && canUpload && (
+                  <Link
+                    href={`/panel/belgeler?yukle=${STEP_DOC_KIND[t.step]}#yukle`}
+                    style={{ fontSize: 13 }}
+                  >
+                    Belge yükle
+                  </Link>
+                )}
               </li>
             ))}
           </ol>

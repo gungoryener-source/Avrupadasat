@@ -10,6 +10,12 @@ export const STEP_LABEL = {
   UST_ID: "KDV kimlik no (USt-IdNr.)",
   EORI: "EORI gümrük numarası",
   LUCID: "LUCID ambalaj kaydı",
+  GEWERBE: "Ticari faaliyet bildirimi (Gewerbeanmeldung)",
+  TRANSPARENZ: "Şeffaflık sicili (Transparenzregister)",
+  BANKA: "Şirket banka hesabı",
+  WEEE: "WEEE kaydı (stiftung ear)",
+  GPSR_SORUMLU: "GPSR AB sorumlu kişi",
+  FISKAL_TEMSILCI: "Mali temsilci (Fiskalvertretung)",
 } as const;
 
 export const STEP_STATUS = {

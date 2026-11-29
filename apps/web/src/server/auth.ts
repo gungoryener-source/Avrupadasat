@@ -4,7 +4,7 @@
 import { isDemo } from "@avrupadasat/core/demo";
 import { decryptField, encryptField } from "@avrupadasat/db/crypto";
 import type { Actor, Role } from "@avrupadasat/core/roles";
-import { requiresTwoFactor } from "@avrupadasat/core/roles";
+import { isExternal, requiresTwoFactor } from "@avrupadasat/core/roles";
 import { audit } from "./audit";
 import { db } from "./db";
 import { emit } from "./outbox";
@@ -168,7 +168,8 @@ export async function readSession(token: string | undefined | null): Promise<Ses
       userId: u.id,
       role: u.staffRole as Role,
       tenantId: null,
-      partnerTenantIds: u.staffRole === "PARTNER" ? u.partnerOf.map((p) => p.tenantId) : undefined,
+      partnerTenantIds:
+        u.staffRole && isExternal(u.staffRole) ? u.partnerOf.map((p) => p.tenantId) : undefined,
     };
   } else if (u.memberships[0]) {
     actor = {

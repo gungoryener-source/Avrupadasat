@@ -20,6 +20,10 @@ enum StaffRole {
   SALES
   PARTNER
   SUPPORT
+  /// Dış kullanıcı: vergi danışmanı (yalnız atandığı firmaların vergi ve belge modülleri)
+  TAX_ADVISOR
+  /// Dış kullanıcı: gümrük müşaviri (yalnız atandığı firmaların sevkiyat ve gümrük belgeleri)
+  CUSTOMS_BROKER
 }
 
 enum ClientRole {
@@ -58,6 +62,12 @@ enum RegistrationStep {
   UST_ID
   EORI
   LUCID
+  GEWERBE
+  TRANSPARENZ
+  BANKA
+  WEEE
+  GPSR_SORUMLU
+  FISKAL_TEMSILCI
 }
 
 enum StepStatus {
@@ -77,37 +87,45 @@ enum ShipmentStage {
 
 /// Müşteri firma (kiracı)
 model Tenant {
-  id              String       @id @default(cuid())
-  name            String
-  slug            String       @unique
-  city            String?
-  status          TenantStatus @default(ONBOARDING)
-  packageCode     PackageCode?
+  id               String       @id @default(cuid())
+  name             String
+  slug             String       @unique
+  city             String?
+  status           TenantStatus @default(ONBOARDING)
+  packageCode      PackageCode?
   /// Depoda kullanılan palet (depo bildirir; faturalama günlük anlık görüntülerden ortalar)
-  palletsInUse    Int          @default(0)
+  palletsInUse     Int          @default(0)
   /// Fatura KDV oranı (%). TODO(verify): müşteri tipine göre (Alman şirketi / yurt dışı B2B) vergi danışmanıyla
-  vatRatePct      Int          @default(19)
+  vatRatePct       Int          @default(19)
   /// AES-256-GCM ile şifreli (src/crypto.ts)
-  taxNumberEnc    String?
-  ibanEnc         String?
+  taxNumberEnc     String?
+  ibanEnc          String?
   /// Şirket profili (Almanya): ticaret unvanı, tür, sicil, adres, KDV kimlik no
-  legalName       String?
-  companyForm     CompanyForm?
-  registerNumber  String?
-  registerCourt   String?
-  businessAddress String?
+  legalName        String?
+  companyForm      CompanyForm?
+  registerNumber   String?
+  registerCourt    String?
+  businessAddress  String?
   /// USt-IdNr. faturada görünen kamuya açık bir numaradır; şifrelenmez
-  vatId           String?
+  vatId            String?
   /// EORI gümrük numarası (kayıt adımı EORI tamamlanırken girilir)
-  eoriNumber      String?
+  eoriNumber       String?
   /// LUCID ambalaj kayıt numarası (kayıt adımı LUCID tamamlanırken girilir)
-  lucidNumber     String?
+  lucidNumber      String?
+  /// WEEE (stiftung ear) kayıt numarası
+  weeeNumber       String?
+  /// KDV ön beyanı sıklığı: MONTHLY | QUARTERLY (TODO(verify): vergi danışmanı belirler)
+  vatFrequency     String?
+  /// AB içi B2B teslimat yapıyor mu (özet beyan / ZM)
+  intraEuSupplies  Boolean      @default(false)
+  /// Elektrikli/elektronik ürün satıyor mu (WEEE adımı)
+  sellsElectronics Boolean      @default(false)
   /// Ticaret siciline tescil tarihi
-  registeredAt    DateTime?
+  registeredAt     DateTime?
   /// [{ name, role }]
-  representatives Json         @default("[]")
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  representatives  Json         @default("[]")
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
   memberships  Membership[]
   partners     PartnerAssignment[]
@@ -321,12 +339,20 @@ model Lead {
 }
 
 model RegistrationTask {
-  id        String           @id @default(cuid())
-  tenantId  String
-  step      RegistrationStep
-  status    StepStatus       @default(BEKLIYOR)
-  note      String?
-  updatedAt DateTime         @updatedAt
+  id          String           @id @default(cuid())
+  tenantId    String
+  step        RegistrationStep
+  status      StepStatus       @default(BEKLIYOR)
+  note        String?
+  /// Hedef tarih
+  dueAt       DateTime?
+  /// Sorumlu ekip üyesi
+  assigneeId  String?
+  /// Adımın belgesi (ör. Gewerbeanmeldung onayı)
+  documentId  String?
+  /// Ekip bu firmada adımı "gerekli değil" işaretledi
+  notRequired Boolean          @default(false)
+  updatedAt   DateTime         @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -481,6 +507,14 @@ enum DocumentKind {
   VERGI
   MUHASEBE
   SOZLESME
+  VEKALETNAME
+  APOSTIL_TERCUME
+  TEST_RAPORU
+  LUCID_BELGE
+  WEEE_BELGE
+  KOZMETIK_CPNP
+  ETIKET_AMBALAJ
+  IOSS
   DIGER
 }
 

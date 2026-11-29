@@ -107,7 +107,7 @@ export function VatDeadlinesButton({ tenantId }: { tenantId: string }) {
       <input type="hidden" name="tenantId" value={tenantId} />
       <div>
         <Submit className="btn btn-o btn-sm" pendingText="…">
-          Önümüzdeki 3 ayın KDV ön beyanlarını ekle
+          Beyan takvimini oluştur
         </Submit>
       </div>
     </ActionForm>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { can } from "@avrupadasat/core/roles";
+import { can, isExternal } from "@avrupadasat/core/roles";
 import { fmtDate } from "@/components/AppShell";
 import { TICKET_TONE } from "@/components/panel/tones";
 import { Badge, Card, PageHeader, WorkBadge } from "@/components/panel/ui";
@@ -26,8 +26,9 @@ export default async function AdminHome({
   const me = s.actor.userId;
   const p = db();
   const now = new Date(nowMs());
-  const partnerScope =
-    r === "PARTNER" ? { tenantId: { in: [...(s.actor.partnerTenantIds ?? [])] } } : {};
+  const partnerScope = isExternal(r)
+    ? { tenantId: { in: [...(s.actor.partnerTenantIds ?? [])] } }
+    : {};
   const [
     myTasks,
     openTickets,
@@ -54,7 +55,7 @@ export default async function AdminHome({
       ? p.taxFiling.count({ where: { status: { not: "COMPLETED" }, dueAt: { lt: now } } })
       : zero(),
     can(r, "lead.read") ? p.lead.count({ where: { status: "NEW" } }) : zero(),
-    can(r, "tenant.read") && r !== "PARTNER"
+    can(r, "tenant.read") && !isExternal(r)
       ? p.tenant.count({ where: { status: "ONBOARDING" } })
       : zero(),
     can(r, "order.read")
@@ -112,7 +113,7 @@ export default async function AdminHome({
     can(r, "tax.read") && { l: "Süresi geçen beyan", v: overdueFilings, href: "/admin/vergi" },
     can(r, "lead.read") && { l: "Yeni başvuru", v: newLeads, href: "/admin/talepler?durum=NEW" },
     can(r, "tenant.read") &&
-      r !== "PARTNER" && { l: "Kuruluştaki firma", v: onboarding, href: "/admin/sirket-islemleri" },
+      !isExternal(r) && { l: "Kuruluştaki firma", v: onboarding, href: "/admin/sirket-islemleri" },
     can(r, "order.read") && { l: "Sipariş kuyruğu", v: orderQueue, href: "/admin/siparisler" },
     can(r, "order.read") && {
       l: "Kontrol bekleyen iade",

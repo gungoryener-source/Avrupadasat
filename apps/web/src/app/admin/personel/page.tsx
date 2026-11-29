@@ -1,12 +1,18 @@
 import { Fragment } from "react";
-import { PERMISSIONS, ROLE_LABEL, can, type Role } from "@avrupadasat/core/roles";
+import { PERMISSIONS, ROLE_LABEL, can, isExternal, type Role } from "@avrupadasat/core/roles";
 import { fmtDate } from "@/components/AppShell";
 import { ActionForm } from "@/components/panel/ActionForm";
 import { Badge, Card, PageHeader } from "@/components/panel/ui";
 import { Submit } from "@/components/Submit";
+import { db } from "@/server/db";
 import { requireStaff } from "@/server/session";
 import { listStaff, STAFF_ROLE_OPTIONS } from "@/server/staff";
-import { inviteStaffAction, staffDisableAction, staffRoleAction } from "../portal-actions";
+import {
+  inviteStaffAction,
+  partnerAssignAction,
+  staffDisableAction,
+  staffRoleAction,
+} from "../portal-actions";
 
 export const metadata = { title: "Personel ve yetkiler" };
 
@@ -18,11 +24,21 @@ const ROLE_DESC: Record<string, string> = {
   SALES: "Başvurular ve teklifler",
   SUPPORT: "Destek talepleri ve alıcı mesajları",
   PARTNER: "Yalnız atandığı firmaların depo ve sipariş işleri",
+  TAX_ADVISOR:
+    "Yalnız atandığı firmaların vergi takvimi, şirket bilgileri ve vergi/şirket belgeleri",
+  CUSTOMS_BROKER: "Yalnız atandığı firmaların sevkiyatları ve gümrük belgeleri",
 };
 
 export default async function StaffPage() {
   const s = await requireStaff("staff.manage");
-  const staff = await listStaff();
+  const [staff, tenants] = await Promise.all([
+    listStaff(),
+    db().tenant.findMany({
+      where: { status: { not: "CLOSED" } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
   return (
     <>
       <PageHeader
@@ -78,6 +94,36 @@ export default async function StaffPage() {
                             Kaydet
                           </Submit>
                         </ActionForm>
+                      )}
+                      {u.staffRole && isExternal(u.staffRole as Role) && (
+                        <details className="drawer" style={{ marginTop: 6 }}>
+                          <summary>
+                            Atanmış firmalar ({u.partnerOf.length})
+                            {u.partnerOf.length === 0 && (
+                              <span className="muted"> · hiçbir veriyi göremez</span>
+                            )}
+                          </summary>
+                          <ActionForm action={partnerAssignAction} resetOnOk={false}>
+                            <input type="hidden" name="userId" value={u.id} />
+                            <fieldset className="assign-list">
+                              <legend className="sr-only">{u.name} için firmalar</legend>
+                              {tenants.map((t) => (
+                                <label key={t.id} className="chk">
+                                  <input
+                                    type="checkbox"
+                                    name="tenantIds"
+                                    value={t.id}
+                                    defaultChecked={u.partnerOf.some((p) => p.tenantId === t.id)}
+                                  />{" "}
+                                  {t.name}
+                                </label>
+                              ))}
+                            </fieldset>
+                            <Submit className="btn btn-o btn-sm" pendingText="…">
+                              Atamaları kaydet
+                            </Submit>
+                          </ActionForm>
+                        </details>
                       )}
                     </td>
                     <td data-l="Güvenlik">

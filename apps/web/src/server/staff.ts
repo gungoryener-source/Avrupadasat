@@ -4,7 +4,7 @@
  * rol değişince açık oturumlar kapanır (yeni yetkiler hemen geçerli olsun).
  */
 import { z } from "zod";
-import { can, type Actor } from "@avrupadasat/core/roles";
+import { can, isExternal, type Actor } from "@avrupadasat/core/roles";
 import { packages, type PackageCode } from "@avrupadasat/core/pricing";
 import type { StaffRole } from "@avrupadasat/db";
 import { audit } from "./audit";
@@ -20,6 +20,8 @@ export const STAFF_ROLE_OPTIONS: StaffRole[] = [
   "SALES",
   "SUPPORT",
   "PARTNER",
+  "TAX_ADVISOR",
+  "CUSTOMS_BROKER",
 ];
 
 type R = { ok: true } | { ok: false; error: string };
@@ -37,6 +39,7 @@ export async function listStaff() {
       twoFactorEnabledAt: true,
       passwordHash: true,
       createdAt: true,
+      partnerOf: { select: { tenantId: true } },
     },
     orderBy: [{ disabledAt: { sort: "asc", nulls: "first" } }, { name: "asc" }],
   });
@@ -174,6 +177,40 @@ export async function changePackage(
     body: "Faturalandırmaya etkisini muhasebe ekibimiz sizinle paylaşır.",
     href: "/panel/abonelik",
     email: true,
+  });
+  return { ok: true };
+}
+
+/**
+ * Dış kullanıcının (depo ortağı, vergi danışmanı, gümrük müşaviri) erişebileceği firmalar.
+ * Liste bütünüyle değiştirilir; oturumlar kapatılır (yeni kapsam bir sonraki girişte yüklenir).
+ */
+export async function setPartnerAssignments(
+  actor: Actor,
+  userId: string,
+  tenantIds: string[],
+  ip?: string | null,
+): Promise<R> {
+  if (!can(actor.role, "staff.manage")) return { ok: false, error: "Yetki yok" };
+  const u = await db().user.findUnique({ where: { id: userId }, select: { staffRole: true } });
+  if (!u?.staffRole || !isExternal(u.staffRole))
+    return { ok: false, error: "Firma ataması yalnız dış kullanıcılar içindir" };
+  const ids = [...new Set(tenantIds)].slice(0, 500);
+  const valid = await db().tenant.findMany({ where: { id: { in: ids } }, select: { id: true } });
+  await db().$transaction([
+    db().partnerAssignment.deleteMany({ where: { userId } }),
+    db().partnerAssignment.createMany({
+      data: valid.map((t) => ({ userId, tenantId: t.id })),
+    }),
+    db().session.deleteMany({ where: { userId } }),
+  ]);
+  await audit({
+    actorUserId: actor.userId,
+    action: "role.changed",
+    entity: "User",
+    entityId: userId,
+    meta: { assignments: valid.length },
+    ip,
   });
   return { ok: true };
 }

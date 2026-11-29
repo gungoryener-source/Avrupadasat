@@ -29,6 +29,7 @@ describe.skipIf(!process.env.DATABASE_URL)("kayıt adımı ↔ şirket bilgisi t
   });
   afterAll(async () => {
     await db().outboxEvent.deleteMany({ where: { tenantId: T } });
+    await db().notification.deleteMany({ where: { tenantId: T } });
     await db().tenant.delete({ where: { id: T } });
     await db().user.deleteMany({ where: { email: { startsWith: run } } });
   });
@@ -88,6 +89,56 @@ describe.skipIf(!process.env.DATABASE_URL)("kayıt adımı ↔ şirket bilgisi t
     const t = await db().tenant.findUniqueOrThrow({ where: { id: T } });
     expect(t.taxNumberEnc).not.toContain("67890");
     expect(decryptField(t.taxNumberEnc!)).toBe("12/345/67890");
+  });
+
+  it("USt-IdNr. tamamlanınca beyan takvimi kendiliğinden oluşur (tekrar çalışma kopya üretmez)", async () => {
+    const n = await db().taxFiling.count({ where: { tenantId: T } });
+    expect(n).toBeGreaterThanOrEqual(13);
+    expect(
+      await updateRegistrationStep(admin, { tenantId: T, step: "UST_ID", status: "TAMAM" }),
+    ).toEqual({ ok: true });
+    expect(await db().taxFiling.count({ where: { tenantId: T } })).toBe(n);
+  });
+
+  it("adım ayrıntıları: hedef tarih, sorumlu, belge (başka firmanın belgesi reddedilir), gerekli değil", async () => {
+    const other = await db().tenant.create({ data: { name: "X", slug: `${run}-x` } });
+    const foreign = await db().document.create({
+      data: {
+        tenantId: other.id,
+        kind: "SIRKET",
+        filename: "x.pdf",
+        mime: "application/pdf",
+        size: 1,
+        sha256: "x",
+        storageKey: `${run}-x`,
+        uploadedById: admin.userId,
+      },
+    });
+    expect(
+      await updateRegistrationStep(admin, {
+        tenantId: T,
+        step: "TICARET_SICILI",
+        status: "TAMAM",
+        documentId: foreign.id,
+      }),
+    ).toMatchObject({ ok: false, error: "Belge bu firmaya ait değil" });
+    expect(
+      await updateRegistrationStep(admin, {
+        tenantId: T,
+        step: "TICARET_SICILI",
+        status: "TAMAM",
+        dueAt: "2026-12-15",
+        assigneeId: admin.userId,
+        notRequired: true,
+      }),
+    ).toEqual({ ok: true });
+    const r = await db().registrationTask.findUniqueOrThrow({
+      where: { tenantId_step: { tenantId: T, step: "TICARET_SICILI" } },
+    });
+    expect(r).toMatchObject({ assigneeId: admin.userId, notRequired: true });
+    expect(r.dueAt?.toISOString().slice(0, 10)).toBe("2026-12-15");
+    await db().document.delete({ where: { id: foreign.id } });
+    await db().tenant.delete({ where: { id: other.id } });
   });
 
   it("kayıtlı değer varken yeniden girmek gerekmez; yetkisiz rol güncelleyemez", async () => {

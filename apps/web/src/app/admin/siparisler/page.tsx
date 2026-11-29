@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { canAccessTenant } from "@avrupadasat/core/roles";
+import { canAccessTenant, isExternal } from "@avrupadasat/core/roles";
 import { fmtDate } from "@/components/AppShell";
 import { EmptyState, Flash, PageHeader, Tabs } from "@/components/panel/ui";
 import { Submit } from "@/components/Submit";
@@ -99,12 +99,11 @@ export default async function AdminOrders({
   const s = await requireStaff("order.read");
   const { firma, gorunum, sonuc, hata } = await searchParams;
   const shippedView = gorunum === "kargoda";
-  const scope =
-    s.actor.role === "PARTNER"
-      ? { tenantId: { in: [...(s.actor.partnerTenantIds ?? [])] } }
-      : firma
-        ? { tenantId: firma }
-        : {};
+  const scope = isExternal(s.actor.role)
+    ? { tenantId: { in: [...(s.actor.partnerTenantIds ?? [])] } }
+    : firma
+      ? { tenantId: firma }
+      : {};
   const queue = await db().order.findMany({
     where: {
       ...scope,

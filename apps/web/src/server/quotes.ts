@@ -1,4 +1,4 @@
-import { registrationSteps } from "@avrupadasat/core/events";
+import { applicableSteps } from "@avrupadasat/core/registration-rules";
 import {
   buildQuoteLines,
   PRICE_LIST_VERSION,
@@ -169,6 +169,9 @@ export async function acceptQuote(
           slug: clash ? `${baseSlug}-${clash + 1}` : baseSlug,
           packageCode: q.packageCode,
           status: "ONBOARDING",
+          // Teklifteki şirket modeli ve ürün kategorisi kuruluş adımlarını belirler
+          companyForm: q.companyForm,
+          sellsElectronics: lead.category === "elektronik",
         },
       });
       await tx.quote.update({ where: { id: q.id }, data: { tenantId: tenant.id } });
@@ -193,15 +196,13 @@ export async function acceptQuote(
       await tx.membership.create({
         data: { userId: user.id, tenantId: tenant.id, role: "CLIENT_OWNER" },
       });
-      if (q.companyForm !== "NONE") {
-        await tx.registrationTask.createMany({
-          data: registrationSteps.map((step) => ({ tenantId: tenant.id, step })),
-        });
-      } else {
-        await tx.registrationTask.createMany({
-          data: (["EORI", "LUCID"] as const).map((step) => ({ tenantId: tenant.id, step })),
-        });
-      }
+      // Koşullu kuruluş adımları (core/registration-rules; TODO(verify) danışman onayı)
+      await tx.registrationTask.createMany({
+        data: applicableSteps({
+          companyForm: q.companyForm,
+          sellsElectronics: lead.category === "elektronik",
+        }).map((step) => ({ tenantId: tenant.id, step })),
+      });
       await emit(
         tx,
         "quote.accepted.v1",

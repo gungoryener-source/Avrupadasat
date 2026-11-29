@@ -91,6 +91,36 @@ export function CompanyForm({ c }: { c: Company }) {
           <FieldError name="lucidNumber" />
         </div>
         <div className="field">
+          <label htmlFor="c-weee">WEEE kayıt no</label>
+          <input
+            id="c-weee"
+            name="weeeNumber"
+            defaultValue={c.weeeNumber ?? ""}
+            placeholder="DE 12345678"
+          />
+          <FieldError name="weeeNumber" />
+        </div>
+      </div>
+      <div className="form-row">
+        <div className="field">
+          <label htmlFor="c-vatf">KDV ön beyanı sıklığı</label>
+          <select id="c-vatf" name="vatFrequency" defaultValue={c.vatFrequency ?? "MONTHLY"}>
+            <option value="MONTHLY">Aylık</option>
+            <option value="QUARTERLY">Çeyreklik</option>
+          </select>
+          <small className="muted">
+            Vergi danışmanının belirlediği sıklık (beyan takvimi buna göre).
+          </small>
+        </div>
+        <label className="chk" style={{ alignSelf: "end" }}>
+          <input type="checkbox" name="intraEuSupplies" defaultChecked={c.intraEuSupplies} /> AB içi
+          B2B satış yapıyor (özet beyan / ZM)
+        </label>
+        <label className="chk" style={{ alignSelf: "end" }}>
+          <input type="checkbox" name="sellsElectronics" defaultChecked={c.sellsElectronics} />{" "}
+          Elektrikli/elektronik ürün satıyor (WEEE adımı)
+        </label>
+        <div className="field">
           <label htmlFor="c-tax">Vergi no (Steuernummer)</label>
           <input
             id="c-tax"

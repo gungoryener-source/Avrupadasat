@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { DocumentKind } from "@avrupadasat/db";
+import { DOCUMENT_KINDS } from "@avrupadasat/core/documents";
 import { notifyDocumentUploaded, uploadDocument } from "@/server/documents";
 import { MAX_UPLOAD_BYTES } from "@/server/files";
 import { inviteMember, removeMember } from "@/server/members";
@@ -57,18 +58,7 @@ export async function createAsnAction(_: PanelState, fd: FormData): Promise<Pane
   redirect(`/panel/sevkiyatlar/${id}`);
 }
 
-const kinds = [
-  "TICARI_FATURA",
-  "CEKI_LISTESI",
-  "ATR",
-  "CMR",
-  "CE_BEYAN",
-  "SIRKET",
-  "VERGI",
-  "MUHASEBE",
-  "SOZLESME",
-  "DIGER",
-] as const;
+const kinds = DOCUMENT_KINDS;
 
 export async function uploadDocAction(_: PanelState, fd: FormData): Promise<PanelState> {
   const s = await requireClient("document.write");
@@ -91,7 +81,11 @@ export async function uploadDocAction(_: PanelState, fd: FormData): Promise<Pane
     ip: await clientIp(),
   });
   if (!r.ok) return { error: r.reason };
-  await notifyDocumentUploaded(s.actor.tenantId, f.name);
+  // Çoklu yüklemede ekip bildirimi yalnız son dosyada, toplam sayıyla (bildirim yağmuru olmasın)
+  const batch = Number(fd.get("batchCount") ?? 0);
+  if (batch <= 1) await notifyDocumentUploaded(s.actor.tenantId, f.name);
+  else if (fd.get("batchLast") === "1")
+    await notifyDocumentUploaded(s.actor.tenantId, `${batch} belge`);
   revalidatePath(shipmentId ? `/panel/sevkiyatlar/${shipmentId}` : "/panel/belgeler");
   return { ok: "Belge yüklendi; ekibimiz kontrol edip onaylayacak." };
 }

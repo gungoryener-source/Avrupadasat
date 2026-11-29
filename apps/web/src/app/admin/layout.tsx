@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { can, ROLE_LABEL, type Permission } from "@avrupadasat/core/roles";
+import { can, isExternal, type Permission, ROLE_LABEL } from "@avrupadasat/core/roles";
 import { AppShell, type NavGroup } from "@/components/AppShell";
 import type { IconKey } from "@/components/panel/ShellNav";
 import { db } from "@/server/db";
@@ -17,6 +17,19 @@ type Item = {
   perm?: Permission;
   exact?: boolean;
   badge?: number;
+};
+
+const EXTERNAL_NAV: Partial<Record<string, string[]>> = {
+  PARTNER: [
+    "/admin",
+    "/admin/stok",
+    "/admin/okut",
+    "/admin/sevkiyatlar",
+    "/admin/siparisler",
+    "/admin/iadeler",
+  ],
+  TAX_ADVISOR: ["/admin", "/admin/musteriler", "/admin/vergi", "/admin/belgeler"],
+  CUSTOMS_BROKER: ["/admin", "/admin/musteriler", "/admin/sevkiyatlar", "/admin/belgeler"],
 };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -124,19 +137,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       title: g.title,
       items: g.items
         .filter((i) => !i.perm || can(r, i.perm))
-        // Depo personeli (PARTNER) yalnız atandığı firmaların operasyonunu görür
-        .filter(
-          (i) =>
-            r !== "PARTNER" ||
-            [
-              "/admin",
-              "/admin/stok",
-              "/admin/okut",
-              "/admin/sevkiyatlar",
-              "/admin/siparisler",
-              "/admin/iadeler",
-            ].includes(i.href),
-        )
+        // Dış kullanıcılar yalnız rollerine ait ekranları görür (veriler atandıkları firmalarla sınırlı)
+        .filter((i) => !isExternal(r) || (EXTERNAL_NAV[r] ?? []).includes(i.href))
         .map((i) => ({
           href: i.href,
           label: i.label,

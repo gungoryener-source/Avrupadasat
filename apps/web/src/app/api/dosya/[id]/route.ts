@@ -1,4 +1,5 @@
 import { canAccessTenant } from "@avrupadasat/core/roles";
+import { canSeeDocument } from "@/server/documents";
 import { audit } from "@/server/audit";
 import { db } from "@/server/db";
 import { downloadable, verifyDownload } from "@/server/files";
@@ -20,7 +21,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     return new Response("Bağlantının süresi dolmuş; sayfayı yenileyin", { status: 403 });
   }
   const doc = await db().document.findUnique({ where: { id } });
-  if (!doc || !canAccessTenant(s.actor, doc.tenantId))
+  if (
+    !doc ||
+    !canAccessTenant(s.actor, doc.tenantId) ||
+    (!s.actor.tenantId && !canSeeDocument(s.actor, doc))
+  )
     return new Response("Bulunamadı", { status: 404 });
   // İç belge: müşteri rolleri hiçbir koşulda indiremez
   if (doc.internal && s.actor.tenantId) return new Response("Bulunamadı", { status: 404 });
