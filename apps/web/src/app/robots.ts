@@ -1,10 +1,13 @@
+import { isDemo } from "@avrupadasat/core/demo";
+import { siteUrl } from "@avrupadasat/core/site-url";
 import type { MetadataRoute } from "next";
 
-const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const site = siteUrl();
 
 export default function robots(): MetadataRoute.Robots {
-  // Demo ortamı arama motorlarına kapalı
-  if (process.env.DEMO_ENVIRONMENT === "1") return { rules: [{ userAgent: "*", disallow: "/" }] };
+  // Demo ve önizleme ortamları arama motorlarına kapalı
+  if (isDemo() || process.env.VERCEL_ENV === "preview")
+    return { rules: [{ userAgent: "*", disallow: "/" }] };
   return {
     rules: [
       {

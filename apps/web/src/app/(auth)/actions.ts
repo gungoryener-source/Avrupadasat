@@ -19,6 +19,7 @@ import {
   setSessionCookie,
   userAgent,
 } from "@/server/session";
+import { CHALLENGE_FAILED_MESSAGE, guardForm } from "@/server/form-guard";
 import { otpauthUri } from "@/server/totp";
 
 export type FormState = { error?: string; ok?: string; qr?: string; secret?: string } | undefined;
@@ -30,10 +31,15 @@ function safeNext(raw: FormDataEntryValue | null): string {
 }
 
 export async function loginAction(_: FormState, fd: FormData): Promise<FormState> {
+  const ip = await clientIp();
+  const guard = await guardForm(fd, ip);
+  // Bot: sıradan "hatalı" yanıtı (bal küpü fark edilmesin)
+  if (guard === "bot") return { error: "E-posta veya şifre hatalı." };
+  if (guard === "challenge_failed") return { error: CHALLENGE_FAILED_MESSAGE };
   const r = await login(
     String(fd.get("email") ?? ""),
     String(fd.get("password") ?? ""),
-    await clientIp(),
+    ip,
     await userAgent(),
   );
   if (!r.ok) {
@@ -100,15 +106,24 @@ export async function logoutAction() {
   redirect("/giris");
 }
 
+const FORGOT_OK = "Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi (1 saat geçerli).";
+
 export async function forgotAction(_: FormState, fd: FormData): Promise<FormState> {
-  await requestPasswordReset(String(fd.get("email") ?? ""), await clientIp());
-  return { ok: "Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderildi (1 saat geçerli)." };
+  const ip = await clientIp();
+  const guard = await guardForm(fd, ip);
+  if (guard === "bot") return { ok: FORGOT_OK };
+  if (guard === "challenge_failed") return { error: CHALLENGE_FAILED_MESSAGE };
+  await requestPasswordReset(String(fd.get("email") ?? ""), ip);
+  return { ok: FORGOT_OK };
 }
 
 export async function setPasswordAction(_: FormState, fd: FormData): Promise<FormState> {
   const pw = String(fd.get("password") ?? "");
   if (pw !== String(fd.get("password2") ?? "")) return { error: "Şifreler aynı değil." };
-  const r = await setPasswordWithToken(String(fd.get("token") ?? ""), pw, await clientIp());
+  const ip = await clientIp();
+  const guard = await guardForm(fd, ip);
+  if (guard !== "ok") return { error: CHALLENGE_FAILED_MESSAGE };
+  const r = await setPasswordWithToken(String(fd.get("token") ?? ""), pw, ip);
   if (!r.ok) return { error: r.reason };
   redirect("/giris?sifre=ok");
 }

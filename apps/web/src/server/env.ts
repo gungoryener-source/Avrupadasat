@@ -1,7 +1,8 @@
 import "server-only";
+import { siteUrl } from "@avrupadasat/core/site-url";
 
 export const env = {
-  appUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  appUrl: siteUrl(),
   isProd: process.env.NODE_ENV === "production",
   integrationsMode: (process.env.INTEGRATIONS_MODE ?? "mock") as "mock" | "live",
   turnstileSecret: process.env.TURNSTILE_SECRET_KEY ?? "",

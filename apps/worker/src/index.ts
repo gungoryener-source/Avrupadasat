@@ -1,82 +1,18 @@
 /**
  * Outbox işleyici. Birden fazla worker aynı anda çalışabilir (FOR UPDATE SKIP LOCKED).
- * E-posta: SMTP_URL tanımlıysa gerçek gönderim, değilse mock (bkz. mailer.ts).
+ * E-posta sağlayıcısı MAIL_PROVIDER ile seçilir (bkz. packages/outbox/src/mailer.ts).
+ * Vercel gibi sürekli süreç olmayan ortamlarda aynı işi web uygulaması yapar (after() + cron).
  */
 import "dotenv/config";
-import { decryptField, getPrisma } from "@avrupadasat/db";
-import { processRow, type OutboxRow, type Ports } from "./handlers";
-import { createMailer } from "./mailer";
-import { createPusher } from "./push";
-
-const push = createPusher();
+import { getPrisma } from "@avrupadasat/db";
+import { createPorts, drainOutbox, siteUrlFromEnv } from "@avrupadasat/outbox";
 
 const POLL_MS = Number(process.env.WORKER_POLL_MS ?? 2000);
-const BATCH = 20;
-
-const ports: Ports = {
-  appUrl: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
-  decrypt: (t) => decryptField(t),
-  sendMail: createMailer(),
-  opsRecipients: (process.env.OPS_EMAIL ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean),
-  async tenantRecipients(tenantId) {
-    const owners = await getPrisma().membership.findMany({
-      where: { tenantId, role: "CLIENT_OWNER", user: { disabledAt: null } },
-      select: { user: { select: { email: true } } },
-    });
-    return owners.map((o) => o.user.email);
-  },
-  async sendPush(tenantId, msg) {
-    const prisma = getPrisma();
-    const members = await prisma.membership.findMany({
-      where: { tenantId, user: { disabledAt: null } },
-      select: { userId: true },
-    });
-    const rows = await prisma.apiToken.findMany({
-      where: {
-        userId: { in: members.map((m) => m.userId) },
-        pushToken: { not: null },
-        expiresAt: { gt: new Date() },
-      },
-      select: { pushToken: true },
-    });
-    const { invalid } = await push(
-      rows.map((r) => r.pushToken!),
-      msg,
-    );
-    if (invalid.length)
-      await prisma.apiToken.updateMany({
-        where: { pushToken: { in: invalid } },
-        data: { pushToken: null },
-      });
-  },
-};
+const ports = createPorts();
 
 async function tick(): Promise<number> {
-  const prisma = getPrisma();
-  return prisma.$transaction(async (tx) => {
-    const rows = await tx.$queryRaw<OutboxRow[]>`
-      SELECT id, type, "tenantId", payload, attempts FROM "OutboxEvent"
-      WHERE "processedAt" IS NULL AND attempts < 5
-      ORDER BY "createdAt" LIMIT ${BATCH}
-      FOR UPDATE SKIP LOCKED`;
-    for (const row of rows) {
-      const outcome = await processRow(row, ports);
-      await tx.outboxEvent.update({
-        where: { id: row.id },
-        data:
-          outcome.kind === "done"
-            ? { processedAt: new Date(), attempts: { increment: 1 }, lastError: null }
-            : {
-                attempts: outcome.kind === "dead" ? 5 : { increment: 1 },
-                lastError: outcome.error,
-              },
-      });
-    }
-    return rows.length;
-  });
+  const r = await drainOutbox(getPrisma(), ports, { maxBatches: 1 });
+  return r.processed;
 }
 
 /** Zamanlanmış işler: web uygulamasının korumalı cron uç noktasını çağırır */
@@ -89,7 +25,7 @@ const lastRun = new Map<string, number>();
 
 async function runCron() {
   const secret = process.env.CRON_SECRET;
-  const base = process.env.NEXT_PUBLIC_SITE_URL;
+  const base = siteUrlFromEnv();
   if (!secret || !base) return;
   for (const c of CRON) {
     const last = lastRun.get(c.job) ?? 0;

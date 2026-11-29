@@ -1,13 +1,13 @@
 import { brand } from "@avrupadasat/core/brand.config";
 import { AssessmentForm } from "@/components/site/AssessmentForm";
 import { SitePage } from "@/components/site/SiteChrome";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = pageMeta("/ucretsiz-uygunluk-raporu", {
   title: "Ücretsiz Avrupa Uygunluk Raporu — 48 Saatte",
   description:
     "Ürününüz Almanya'da satışa hazır mı? Kayıtlar, gümrük ve KDV tahmini, şirket modeli, satış kanalı ve aylık maliyet: 48 saatte ücretsiz rapor.",
-  alternates: { canonical: "/ucretsiz-uygunluk-raporu" },
-};
+});
 
 const ITEMS = [
   [

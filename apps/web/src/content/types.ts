@@ -30,4 +30,9 @@ export interface ContentPage {
   /** İçerikte doğrulanması gereken bilgi varsa ekip için not (sayfada gösterilmez) */
   verify?: string[];
   updated: string;
+  /**
+   * Hukuki metinler: avukat/danışman onayından geçti mi? Onaysız sayfa varsa derleme uyarı verir.
+   * "Taslak" uyarısı yalnız demo ortamında gösterilir.
+   */
+  reviewed?: boolean;
 }

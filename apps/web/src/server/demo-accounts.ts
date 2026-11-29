@@ -3,6 +3,7 @@
  * Giriş sayfasında gösterim yalnız demo ortamında ve 2FA kapalıyken yapılır:
  * DEMO_ENVIRONMENT=1 + AUTH_2FA_OFF=1 + DEMO_PASSWORD tanımlı. Gerçek ortamda hiçbir şey gösterilmez.
  */
+import { isDemo } from "@avrupadasat/core/demo";
 import { twoFactorOff } from "./auth";
 
 export const DEMO_ACCOUNTS = {
@@ -18,7 +19,7 @@ export interface DemoLogin {
 
 export function demoLogins(): { password: string; accounts: DemoLogin[] } | null {
   const password = process.env.DEMO_PASSWORD;
-  if (process.env.DEMO_ENVIRONMENT !== "1" || !twoFactorOff() || !password) return null;
+  if (!isDemo() || !twoFactorOff() || !password) return null;
   return {
     password,
     accounts: [

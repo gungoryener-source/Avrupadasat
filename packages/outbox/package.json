@@ -1,0 +1,27 @@
+{
+  "name": "@avrupadasat/outbox",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@avrupadasat/core": "workspace:*",
+    "@avrupadasat/db": "workspace:*",
+    "nodemailer": "10.6.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.6",
+    "@types/nodemailer": "8.0.2",
+    "@types/smtp-server": "3.5.13",
+    "smtp-server": "3.21.7",
+    "vitest": "5.1.1"
+  }
+}

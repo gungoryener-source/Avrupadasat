@@ -1,12 +1,23 @@
 import { brand } from "@avrupadasat/core/brand.config";
+import { company, companyAddress } from "@avrupadasat/core/company.config";
+import { isDemo } from "@avrupadasat/core/demo";
 import type { ContentPage } from "./types";
 
 /**
  * Hukuki metin ŞABLONLARI — yayından önce avukat onayı gerekir (CLAUDE.md § 4).
- * Köşeli parantezli alanlar doldurulmalıdır.
+ * Şirket bilgileri ortam değişkenlerinden (company.config) doldurulur; eksik olanlar köşeli
+ * parantezli yer tutucu olarak kalır. Onaylanan sayfada `reviewed: true` yapılır.
  */
 const U = "2026-11-25";
-const DRAFT = "Bu metin taslaktır; yayından önce hukuk danışmanı tarafından gözden geçirilecektir.";
+const DRAFT_TEXT =
+  "Bu metin taslaktır; yayından önce hukuk danışmanı tarafından gözden geçirilecektir.";
+/** "Taslak" uyarısı yalnız demoda görünür (yayında: onaysız sayfa için derleme uyarısı) */
+const DRAFT = isDemo() ? DRAFT_TEXT : "";
+
+const c = company();
+const or = (value: string, placeholder: string) => value || placeholder;
+const ADDRESS = or(companyAddress(c), "[adres]");
+const CONTROLLER = `${or(c.name, "[Şirket unvanı]")}, ${ADDRESS}, ${c.email}`;
 
 export const legal: ContentPage[] = [
   {
@@ -20,7 +31,7 @@ export const legal: ContentPage[] = [
     sections: [
       {
         h2: "Veri sorumlusu",
-        paragraphs: [`[Şirket unvanı], [adres], [e-posta] (“${brand.name}”).`],
+        paragraphs: [`${CONTROLLER} (“${brand.name}”).`],
       },
       {
         h2: "İşlenen veriler ve amaçlar",
@@ -47,12 +58,13 @@ export const legal: ContentPage[] = [
       {
         h2: "Haklarınız",
         paragraphs: [
-          "KVKK m.11 kapsamındaki haklarınız için [e-posta] adresine başvurabilirsiniz.",
+          `KVKK m.11 kapsamındaki haklarınız için ${c.email} adresine başvurabilirsiniz.`,
         ],
       },
     ],
     schema: "WebPage",
     updated: U,
+    reviewed: false,
   },
   {
     slug: "gizlilik",
@@ -64,7 +76,7 @@ export const legal: ContentPage[] = [
     sections: [
       {
         h2: "Sorumlu",
-        paragraphs: ["[Şirket unvanı], [adres], [e-posta]. Veri koruma görevlisi: [varsa]."],
+        paragraphs: [`${CONTROLLER}. Veri koruma görevlisi: ${or(c.dpo, "[varsa]")}.`],
       },
       {
         h2: "Barındırma",
@@ -102,6 +114,7 @@ export const legal: ContentPage[] = [
     ],
     schema: "WebPage",
     updated: U,
+    reviewed: false,
   },
   {
     slug: "cerezler",
@@ -131,11 +144,12 @@ export const legal: ContentPage[] = [
     ],
     schema: "WebPage",
     updated: U,
+    reviewed: false,
   },
   {
     slug: "hizmet-sartlari",
     title: "Hizmet Şartları",
-    description: `${brand.name} hizmet şartları: kapsam, ücretler, süre ve fesih, sorumluluk ve ürün uygunluğu (taslak).`,
+    description: `${brand.name} hizmet şartları: kapsam, ücretler, süre ve fesih, sorumluluk ve ürün uygunluğu${isDemo() ? " (taslak)" : ""}.`,
     kicker: "Hukuki",
     h1: "Hizmet şartları",
     intro: DRAFT,
@@ -143,7 +157,7 @@ export const legal: ContentPage[] = [
       {
         h2: "Taraflar ve kapsam",
         paragraphs: [
-          "Bu şartlar, [Şirket unvanı] ile teklifi çevrimiçi onaylayan müşteri firma arasındaki hizmet ilişkisini düzenler. Hizmet kapsamı onaylanan teklifte belirtilir.",
+          `Bu şartlar, ${or(c.name, "[Şirket unvanı]")} ile teklifi çevrimiçi onaylayan müşteri firma arasındaki hizmet ilişkisini düzenler. Hizmet kapsamı onaylanan teklifte belirtilir.`,
         ],
       },
       {
@@ -180,6 +194,7 @@ export const legal: ContentPage[] = [
     ],
     schema: "WebPage",
     updated: U,
+    reviewed: false,
   },
   {
     slug: "impressum",
@@ -188,22 +203,34 @@ export const legal: ContentPage[] = [
       "Impressum — Angaben gemäß § 5 DDG: Anbieter, Vertretung, Kontakt, Registereintrag und USt-IdNr.",
     kicker: "Hukuki",
     h1: "Impressum",
-    intro: "Angaben gemäß § 5 DDG. Alman şirketi kurulduğunda doldurulacak şablondur.",
+    intro: "Angaben gemäß § 5 DDG.",
     sections: [
       {
         h2: "Anbieter",
-        paragraphs: ["[Firmenname GmbH/UG]", "[Straße Nr.], [PLZ Ort], Deutschland"],
+        paragraphs: [
+          or(c.name, "[Firmenname GmbH/UG]"),
+          `${or(c.street, "[Straße Nr.]")}, ${or([c.zip, c.city].filter(Boolean).join(" "), "[PLZ Ort]")}, ${c.country}`,
+        ],
       },
-      { h2: "Vertreten durch", paragraphs: ["[Geschäftsführer]"] },
-      { h2: "Kontakt", paragraphs: ["E-Mail: [E-Mail], Telefon: [Telefon]"] },
+      { h2: "Vertreten durch", paragraphs: [or(c.managingDirectors, "[Geschäftsführer]")] },
+      {
+        h2: "Kontakt",
+        paragraphs: [`E-Mail: ${c.email}, Telefon: ${or(c.phone, "[Telefon]")}`],
+      },
       {
         h2: "Registereintrag",
-        paragraphs: ["Registergericht: [Amtsgericht], Registernummer: [HRB]"],
+        paragraphs: [
+          `Registergericht: ${or(c.registerCourt, "[Amtsgericht]")}, Registernummer: ${or(c.registerNumber, "[HRB]")}`,
+        ],
       },
-      { h2: "Umsatzsteuer-ID", paragraphs: ["USt-IdNr. gemäß § 27a UStG: [DE…]"] },
+      {
+        h2: "Umsatzsteuer-ID",
+        paragraphs: [`USt-IdNr. gemäß § 27a UStG: ${or(c.vatId, "[DE…]")}`],
+      },
     ],
     schema: "WebPage",
     updated: U,
+    reviewed: false,
   },
   {
     slug: "hesap-silme",
@@ -231,7 +258,7 @@ export const legal: ContentPage[] = [
       {
         h2: "Giriş yapamıyorsanız",
         paragraphs: [
-          "Hesabınıza kayıtlı e-posta adresinden [e-posta] adresine “Hesap silme talebi” konulu bir e-posta gönderin. Kimliğinizi doğruladıktan sonra en geç 30 gün içinde işlem yapılır.",
+          `Hesabınıza kayıtlı e-posta adresinden ${c.email} adresine “Hesap silme talebi” konulu bir e-posta gönderin. Kimliğinizi doğruladıktan sonra en geç 30 gün içinde işlem yapılır.`,
         ],
       },
       {
@@ -246,7 +273,13 @@ export const legal: ContentPage[] = [
     ],
     schema: "WebPage",
     updated: U,
+    reviewed: false,
   },
 ];
+
+/** Onaylanmamış hukuki sayfalar (derleme uyarısı için) */
+export function unreviewedLegal(): string[] {
+  return legal.filter((l) => !l.reviewed).map((l) => l.slug);
+}
 
 export const legalBySlug = new Map(legal.map((l) => [l.slug, l]));

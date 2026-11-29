@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { submitLead } from "@/server/leads";
 import { sendCapiLead } from "@/server/meta-capi";
 import { clientIp, userAgent } from "@/server/session";
-import { verifyTurnstile } from "@/server/turnstile";
+import { CHALLENGE_FAILED_MESSAGE, guardForm } from "@/server/form-guard";
 
 export type LeadState =
   | { ok: true; eventId?: string }
@@ -36,15 +36,11 @@ function readProfile(fd: FormData) {
 }
 
 export async function submitLeadAction(_: LeadState, fd: FormData): Promise<LeadState> {
-  // Bal küpü alanı: botlar doldurur, insanlar görmez
-  if (String(fd.get("website") ?? "") !== "") return { ok: true };
+  // Bal küpü alanı (botlar doldurur, insanlar görmez) + Turnstile; rate limit leads.ts içinde
   const ip = await clientIp();
-  if (!(await verifyTurnstile(fd.get("cf-turnstile-response")?.toString(), ip))) {
-    return {
-      ok: false,
-      error: "Güvenlik doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin.",
-    };
-  }
+  const guard = await guardForm(fd, ip);
+  if (guard === "bot") return { ok: true };
+  if (guard === "challenge_failed") return { ok: false, error: CHALLENGE_FAILED_MESSAGE };
   const attribution: Record<string, string> = {};
   for (const k of ATTR_KEYS) {
     const v = fd.get(k);

@@ -2,6 +2,7 @@ import type { Prisma } from "@avrupadasat/db";
 import { db } from "./db";
 
 export type AuditAction =
+  | "outbox.requeued"
   | "auth.login"
   | "auth.login_failed"
   | "auth.locked"

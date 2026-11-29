@@ -1,13 +1,13 @@
 import { SitePage } from "@/components/site/SiteChrome";
 import { TariffLookup } from "@/components/site/TariffLookup";
 import { Wizard } from "@/components/site/Wizard";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = pageMeta("/urunum-avrupaya-uygun-mu", {
   title: "Ürünüm Avrupa'ya Uygun mu? Ücretsiz Ön Kontrol",
   description:
     "6 soruda ürününüz için Almanya'da gereken kayıt ve belgelerin ön listesi; tarife numarasıyla gümrük vergisi ve ithalat şartları için resmî AB sorgusu.",
-  alternates: { canonical: "/urunum-avrupaya-uygun-mu" },
-};
+});
 
 export default function WizardPage() {
   return (

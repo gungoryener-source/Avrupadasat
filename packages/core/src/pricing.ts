@@ -7,6 +7,13 @@
 
 export const PRICE_LIST_VERSION = "2026-11-taslak";
 
+/**
+ * Fiyat listesinin geçerlilik başlangıcı (YYYY-AA-GG). Yayında sürüm adı yerine
+ * "Geçerlilik: <tarih>" gösterilir; boşsa yayında hiçbir etiket gösterilmez.
+ * TODO(verify): fiyatlar kesinleşince tarih girilecek.
+ */
+export const PRICE_LIST_VALID_FROM: string | null = null;
+
 export const packages = {
   BASLANGIC: {
     name: "Başlangıç",

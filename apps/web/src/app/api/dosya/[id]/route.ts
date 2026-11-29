@@ -1,7 +1,7 @@
 import { canAccessTenant } from "@avrupadasat/core/roles";
 import { audit } from "@/server/audit";
 import { db } from "@/server/db";
-import { verifyDownload } from "@/server/files";
+import { downloadable, verifyDownload } from "@/server/files";
 import { clientIp, currentSession } from "@/server/session";
 import { getObject } from "@/server/storage";
 
@@ -25,6 +25,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   // İç belge: müşteri rolleri hiçbir koşulda indiremez
   if (doc.internal && s.actor.tenantId) return new Response("Bulunamadı", { status: 404 });
   if (doc.scanStatus === "infected") return new Response("Engellendi", { status: 403 });
+  // Karantina: virüs taraması bitmeden dosya verilmez
+  if (!downloadable(doc.scanStatus))
+    return new Response("Dosya virüs taramasında; tarama bitince indirilebilir.", { status: 423 });
   const data = await getObject(doc.storageKey);
   // Önizleme yalnız PDF ve görsellerde; diğerleri her zaman indirilir
   const inline =

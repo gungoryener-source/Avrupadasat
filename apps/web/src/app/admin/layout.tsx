@@ -4,6 +4,7 @@ import { AppShell, type NavGroup } from "@/components/AppShell";
 import type { IconKey } from "@/components/panel/ShellNav";
 import { db } from "@/server/db";
 import { unreadCount } from "@/server/notifications";
+import { kickOutbox } from "@/server/outbox";
 import { requireStaff } from "@/server/session";
 import "../app.css";
 
@@ -20,6 +21,8 @@ type Item = {
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const s = await requireStaff();
+  // Ekip paneli açıkken vadesi gelen yeniden denemeler de işlenir (yanıt sonrasında)
+  kickOutbox();
   const r = s.actor.role;
   const [unread, openTickets, pendingDocs, myTasks] = await Promise.all([
     unreadCount(s.actor.userId),

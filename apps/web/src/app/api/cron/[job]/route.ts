@@ -1,5 +1,7 @@
 import { snapshotStorage } from "@/server/billing";
 import { db } from "@/server/db";
+import { rescanPending } from "@/server/documents";
+import { runOutbox } from "@/server/outbox";
 import { syncOrders } from "@/server/orders";
 import { runReminders } from "@/server/reminders";
 import { safeEqual } from "@/server/tokens";
@@ -7,13 +9,18 @@ import { safeEqual } from "@/server/tokens";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Zamanlanmış işler (worker veya platform cron'u çağırır). CRON_SECRET ile korunur. */
+/**
+ * Zamanlanmış işler (worker veya platform cron'u çağırır). CRON_SECRET ile korunur.
+ * Vercel Cron GET ile ve "Authorization: Bearer <CRON_SECRET>" başlığıyla çağırır.
+ */
 export async function POST(req: Request, { params }: { params: Promise<{ job: string }> }) {
   const secret = process.env.CRON_SECRET ?? "";
   const auth = req.headers.get("authorization") ?? "";
   if (secret.length < 32 || !safeEqual(auth, `Bearer ${secret}`))
     return new Response("Yetkisiz", { status: 401 });
   const { job } = await params;
+  if (job === "outbox") return Response.json(await runOutbox());
+  if (job === "tarama") return Response.json(await rescanPending(100));
   if (job === "hatirlatmalar") return Response.json(await runReminders());
   if (job === "snapshot") return Response.json({ tenants: await snapshotStorage() });
   if (job === "sync") {
@@ -29,3 +36,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ job: st
   }
   return new Response("Bilinmeyen iş", { status: 404 });
 }
+
+export const GET = POST;

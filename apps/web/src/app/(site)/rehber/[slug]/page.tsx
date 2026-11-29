@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ContentView } from "@/components/site/ContentView";
 import { SitePage } from "@/components/site/SiteChrome";
 import { guideBySlug, guides } from "@/content/guides";
+import { pageSeo } from "@/lib/seo";
 
 export const dynamicParams = false;
 
@@ -20,8 +21,12 @@ export async function generateMetadata({
   return {
     title: { absolute: g.title },
     description: g.description,
-    alternates: { canonical: `/rehber/${g.slug}` },
-    openGraph: { title: g.title, description: g.description, type: "article" },
+    ...pageSeo(`/rehber/${g.slug}`, {
+      title: g.title,
+      description: g.description,
+      type: "article",
+      image: `/og/rehber/${g.slug}`,
+    }),
   };
 }
 

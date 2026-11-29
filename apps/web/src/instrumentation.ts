@@ -14,9 +14,9 @@ export function register() {
     : [process.env.FIELD_ENCRYPTION_KEY ?? ""];
   if (keys.some((k) => Buffer.from(k.trim(), "base64").length !== 32))
     problems.push("FIELD_ENCRYPTION_KEY(S) 32 bayt (base64) olmalı");
-  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";
-  if (!/^https:\/\//.test(site) && !/^http:\/\/localhost(:\d+)?$/.test(site))
-    problems.push("NEXT_PUBLIC_SITE_URL https olmalı");
+  const site = process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || "";
+  if (site && !/^https:\/\//.test(site) && !/^http:\/\/localhost(:\d+)?$/.test(site))
+    problems.push("SITE_URL https olmalı");
   if (problems.length) {
     throw new Error(`Ortam yapılandırması hatalı:\n- ${problems.join("\n- ")}`);
   }

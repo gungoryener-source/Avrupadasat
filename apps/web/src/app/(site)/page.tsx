@@ -28,13 +28,13 @@ import { PlanCards, ThirdPartyFees } from "@/components/site/PlanCards";
 import { SitePage } from "@/components/site/SiteChrome";
 import { StickyCta } from "@/components/site/StickyCta";
 import { homeFaq, serviceTiles, steps, trustPoints } from "@/content/home";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = pageMeta("/", {
   title: { absolute: `${brand.name} — Türkiye'den Avrupa'ya satış, Almanya üzerinden` },
   description:
     "Türk üretici ve ihracatçılar için Almanya'da şirket kuruluşu, vergi ve KDV kaydı, depo ve fulfillment, Amazon.de ve eBay.de satışı. Tek ekip, Türkçe, şeffaf fiyat.",
-  alternates: { canonical: "/" },
-};
+});
 
 const TRUST_ICON = {
   layers: IconLayers,
