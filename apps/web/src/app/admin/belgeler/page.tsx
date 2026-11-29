@@ -15,7 +15,7 @@ import {
 } from "@/components/panel/ui";
 import { IconFolder } from "@/components/site/Icons";
 import { DOC_KIND_LABEL, DOC_REVIEW_LABEL, listPendingDocuments } from "@/server/documents";
-import { signDownload } from "@/server/files";
+import { downloadable, SCAN_LABEL, signDownload } from "@/server/files";
 import { requireStaff } from "@/server/session";
 
 export const metadata = { title: "Belgeler" };
@@ -106,14 +106,22 @@ export default async function AdminDocs({
                   <tr key={d.id}>
                     <td>
                       <b style={{ fontWeight: 500 }}>{d.filename}</b>
-                      <div className="row-actions" style={{ fontSize: 12.5, marginTop: 4 }}>
-                        {PREVIEW.test(d.filename) && (
-                          <a href={`${url}&gor=1`} target="_blank" rel="noopener noreferrer">
-                            Önizle
-                          </a>
-                        )}
-                        <a href={url}>İndir</a>
-                      </div>
+                      {downloadable(d.scanStatus) ? (
+                        <div className="row-actions" style={{ fontSize: 12.5, marginTop: 4 }}>
+                          {PREVIEW.test(d.filename) && (
+                            <a href={`${url}&gor=1`} target="_blank" rel="noopener noreferrer">
+                              Önizle
+                            </a>
+                          )}
+                          <a href={url}>İndir</a>
+                        </div>
+                      ) : (
+                        <div style={{ marginTop: 4 }}>
+                          <Badge tone={SCAN_LABEL[d.scanStatus]?.tone ?? "amber"}>
+                            {SCAN_LABEL[d.scanStatus]?.text ?? "Tarama bekliyor"}
+                          </Badge>
+                        </div>
+                      )}
                     </td>
                     <td data-l="Firma">
                       <Link href={`/admin/musteriler/${d.tenantId}?sekme=belgeler`}>

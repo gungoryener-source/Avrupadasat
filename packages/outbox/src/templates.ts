@@ -103,6 +103,14 @@ export const templates = {
       ],
       button: { label: "Faturalarım", href: panel },
     }),
+  /** Panel kullanıcısına uygulama içi bildirimin e-posta kopyası (belge, destek, görev…) */
+  notice: (subject: string, lines: string[], link: string) =>
+    layout(subject, {
+      title: subject,
+      paragraphs: lines,
+      button: { label: "Panelde görüntüle", href: link },
+      note: "Bu e-posta, panelinizdeki bildirimin kopyasıdır.",
+    }),
   ops: (subject: string, lines: string[], panel: string) =>
     layout(`[Ekip] ${subject}`, {
       title: subject,

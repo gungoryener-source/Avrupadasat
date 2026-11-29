@@ -2,9 +2,18 @@ import type { DocReview, DocumentKind, Prisma } from "@avrupadasat/db";
 import { forTenant } from "@avrupadasat/db";
 import { audit } from "./audit";
 import { db } from "./db";
-import { detectType, MAX_UPLOAD_BYTES, sanitizeFilename, scanBuffer, sha256Buf } from "./files";
+import { after } from "next/server";
+import {
+  detectType,
+  MAX_UPLOAD_BYTES,
+  sanitizeFilename,
+  scanBuffer,
+  scanner,
+  sha256Buf,
+  storedScanStatus,
+} from "./files";
 import { notifyStaff, notifyTenant } from "./notifications";
-import { putObject } from "./storage";
+import { getObject, putObject } from "./storage";
 
 export const DOC_KIND_LABEL: Record<DocumentKind, string> = {
   TICARI_FATURA: "Ticari fatura",
@@ -74,6 +83,8 @@ export async function uploadDocument(args: {
     });
     return { ok: false, reason: "Dosyada zararlı içerik tespit edildi; yüklenmedi" };
   }
+  // Tarama hatası veya (üretimde) tarayıcı yokluğu: dosya karantinada saklanır, indirilemez
+  const status = storedScanStatus(scan);
   const storageKey = await putObject(args.data);
   const doc = await t.document.create({
     data: {
@@ -86,7 +97,7 @@ export async function uploadDocument(args: {
       size: args.data.length,
       sha256: sha256Buf(args.data),
       storageKey,
-      scanStatus: scan,
+      scanStatus: status,
       uploadedById: args.actorUserId,
       review: args.approved ? "APPROVED" : "PENDING",
       reviewedAt: args.approved ? new Date() : null,
@@ -100,10 +111,66 @@ export async function uploadDocument(args: {
     action: "document.uploaded",
     entity: "Document",
     entityId: doc.id,
-    meta: { kind: args.kind, scan },
+    meta: { kind: args.kind, scan: status },
     ip: args.ip,
   });
+  if (status === "pending") scheduleRescan();
   return { ok: true, id: doc.id };
+}
+
+/** Yanıt gönderildikten sonra karantinadaki dosyaları taramayı dener (istek kapsamı yoksa cron toplar) */
+export function scheduleRescan() {
+  if (scanner() === "none") return;
+  try {
+    after(() => rescanPending().then(() => undefined));
+  } catch {
+    // istek kapsamı yok
+  }
+}
+
+/**
+ * Karantinadaki (pending) belgeleri yeniden tarar. Cron ("tarama") ve yükleme sonrası çağrılır.
+ * Tarayıcı yoksa hiçbir şey yapmaz; dosyalar karantinada kalır.
+ */
+export async function rescanPending(limit = 25) {
+  const r = { scanned: 0, clean: 0, infected: 0, stillPending: 0 };
+  if (scanner() === "none") return r;
+  const docs = await db().document.findMany({
+    where: { scanStatus: "pending" },
+    orderBy: { createdAt: "asc" },
+    take: limit,
+    select: { id: true, tenantId: true, storageKey: true },
+  });
+  for (const d of docs) {
+    r.scanned++;
+    let res: Awaited<ReturnType<typeof scanBuffer>> = "error";
+    try {
+      res = await scanBuffer(await getObject(d.storageKey));
+    } catch {
+      res = "error";
+    }
+    if (res === "clean" || res === "infected") {
+      await db().document.update({ where: { id: d.id }, data: { scanStatus: res } });
+      r[res]++;
+      if (res === "infected") {
+        await audit({
+          tenantId: d.tenantId,
+          action: "document.uploaded",
+          entity: "Document",
+          entityId: d.id,
+          meta: { rejected: "virus", phase: "rescan" },
+        });
+        await notifyStaff("document.review", {
+          type: "document.infected",
+          title: "Karantinadaki bir dosyada zararlı içerik bulundu",
+          body: "Dosya engellendi; indirilemez. Müşteriyle iletişime geçin.",
+          href: `/admin/musteriler/${d.tenantId}`,
+          tenantId: d.tenantId,
+        });
+      }
+    } else r.stillPending++;
+  }
+  return r;
 }
 
 export function missingDocs(kinds: DocumentKind[]): DocumentKind[] {

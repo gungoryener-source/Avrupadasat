@@ -1,6 +1,7 @@
 /**
  * Kimlik doğrulama çekirdeği. Next'e bağımlı değildir (çerez işlemleri session.ts'de) — test edilebilir.
  */
+import { isDemo } from "@avrupadasat/core/demo";
 import { decryptField, encryptField } from "@avrupadasat/db/crypto";
 import type { Actor, Role } from "@avrupadasat/core/roles";
 import { requiresTwoFactor } from "@avrupadasat/core/roles";
@@ -22,7 +23,7 @@ import { generateSecret, matchTotpStep } from "./totp";
  * Kapalıyken giriş yalnız e-posta + şifre ile yapılır; kurulu 2FA kodları sorulmaz.
  */
 export function twoFactorOff(): boolean {
-  return process.env.AUTH_2FA_OFF === "1" && process.env.DEMO_ENVIRONMENT === "1";
+  return process.env.AUTH_2FA_OFF === "1" && isDemo();
 }
 
 export async function consumeTotp(

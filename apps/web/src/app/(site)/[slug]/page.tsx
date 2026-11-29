@@ -4,6 +4,7 @@ import { ContentView } from "@/components/site/ContentView";
 import { SitePage } from "@/components/site/SiteChrome";
 import { legal, legalBySlug } from "@/content/legal";
 import { serviceBySlug, services } from "@/content/services";
+import { pageSeo } from "@/lib/seo";
 
 export const dynamicParams = false;
 
@@ -25,12 +26,12 @@ export async function generateMetadata({
   return {
     title: { absolute: p.title },
     description: p.description,
-    alternates: { canonical: `/${p.slug}` },
-    openGraph: {
+    ...pageSeo(`/${p.slug}`, {
       title: p.title,
       description: p.description,
       type: p.schema === "Article" ? "article" : "website",
-    },
+      image: `/og/sayfa/${p.slug}`,
+    }),
     robots: legalBySlug.has(p.slug) ? { index: true, follow: true } : undefined,
   };
 }

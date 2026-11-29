@@ -2,13 +2,13 @@ import Link from "next/link";
 import { SitePage } from "@/components/site/SiteChrome";
 import { guides } from "@/content/guides";
 import { services } from "@/content/services";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = pageMeta("/rehber", {
   title: "Avrupa'ya İhracat Rehberleri",
   description:
     "Almanya'da şirket kurma maliyeti, ihracat belgeleri, Amazon Almanya'da satış ve e-ihracat destekleri hakkında güncel Türkçe rehberler.",
-  alternates: { canonical: "/rehber" },
-};
+});
 
 export default function GuidesIndex() {
   const all = [

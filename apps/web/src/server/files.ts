@@ -97,15 +97,103 @@ export function verifyDownload(
 
 const EICAR = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
 
+export type ScanResult = "clean" | "infected" | "skipped" | "error";
+export type Scanner = "clamav" | "cloudmersive" | "none";
+
+/** Tarayıcı seçimi: SCANNER=clamav|cloudmersive, boşsa tanımlı anahtara göre */
+export function scanner(env: NodeJS.ProcessEnv = process.env): Scanner {
+  const s = (env.SCANNER ?? "").toLowerCase();
+  if (s === "clamav" && env.CLAMAV_HOST) return "clamav";
+  if (s === "cloudmersive" && env.CLOUDMERSIVE_API_KEY) return "cloudmersive";
+  if (env.CLAMAV_HOST) return "clamav";
+  if (env.CLOUDMERSIVE_API_KEY) return "cloudmersive";
+  return "none";
+}
+
 /**
- * CLAMAV_HOST tanımlıysa clamd INSTREAM ile tarar. Değilse "skipped" döner;
- * mock modda bile EICAR test dizisi yakalanır (akışın testi için).
+ * Taranmamış dosya indirilebilir mi? Üretimde (demo dışı) HAYIR: dosya tarayıcı bağlanana kadar
+ * karantinada kalır. SCAN_REQUIRED=1 ile her ortamda zorunlu yapılabilir.
  */
-export async function scanBuffer(buf: Buffer): Promise<"clean" | "infected" | "skipped" | "error"> {
+export function scanRequired(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.SCAN_REQUIRED === "1") return true;
+  if (env.SCAN_REQUIRED === "0") return false;
+  const demo = env.NEXT_PUBLIC_DEMO_MODE === "true" || env.DEMO_ENVIRONMENT === "1";
+  return env.NODE_ENV === "production" && !demo;
+}
+
+/** Yükleme anında kaydedilecek durum: tarama hatası veya zorunlu taramada tarayıcı yokluğu → karantina */
+export function storedScanStatus(
+  r: ScanResult,
+  env: NodeJS.ProcessEnv = process.env,
+): "clean" | "infected" | "skipped" | "pending" {
+  if (r === "error") return "pending";
+  if (r === "skipped") return scanRequired(env) ? "pending" : "skipped";
+  return r;
+}
+
+/** İndirme kuralı: yalnız temiz dosya; "skipped" yalnız taramanın zorunlu olmadığı ortamda */
+export function downloadable(status: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (status === "clean") return true;
+  if (status === "skipped") return !scanRequired(env);
+  return false;
+}
+
+/** Kullanıcıya gösterilecek tarama durumu */
+export const SCAN_LABEL: Record<
+  string,
+  { text: string; tone: "green" | "amber" | "red" | "neutral" }
+> = {
+  clean: { text: "Virüs taraması temiz", tone: "green" },
+  skipped: { text: "Taranmadı (demo)", tone: "neutral" },
+  pending: { text: "Karantinada — tarama bekliyor", tone: "amber" },
+  infected: { text: "Engellendi — zararlı içerik", tone: "red" },
+};
+
+/**
+ * Dosyayı seçili tarayıcıyla tarar. EICAR test dizisi her durumda yakalanır (akışın testi için).
+ * Tarayıcı yoksa "skipped"; bağlantı/yanıt hatasında "error" (dosya karantinada bekler, sonra yeniden taranır).
+ */
+export async function scanBuffer(
+  buf: Buffer,
+  env: NodeJS.ProcessEnv = process.env,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ScanResult> {
   if (buf.includes(Buffer.from(EICAR))) return "infected";
-  const host = process.env.CLAMAV_HOST;
-  if (!host) return "skipped";
-  const port = Number(process.env.CLAMAV_PORT ?? 3310);
+  const which = scanner(env);
+  if (which === "clamav") return scanClamav(buf, env);
+  if (which === "cloudmersive") return scanCloudmersive(buf, env, fetchImpl);
+  return "skipped";
+}
+
+/** Cloudmersive Virus Scan API: POST /virus/scan/file (multipart "inputFile"), başlık Apikey */
+async function scanCloudmersive(
+  buf: Buffer,
+  env: NodeJS.ProcessEnv,
+  fetchImpl: typeof fetch,
+): Promise<ScanResult> {
+  const base = (env.CLOUDMERSIVE_BASE_URL || "https://api.cloudmersive.com").replace(/\/+$/, "");
+  const form = new FormData();
+  form.set("inputFile", new Blob([new Uint8Array(buf)]), "upload.bin");
+  try {
+    const res = await fetchImpl(`${base}/virus/scan/file`, {
+      method: "POST",
+      headers: { Apikey: env.CLOUDMERSIVE_API_KEY ?? "" },
+      body: form,
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) return "error";
+    const j = (await res.json()) as { CleanResult?: boolean };
+    if (j.CleanResult === true) return "clean";
+    if (j.CleanResult === false) return "infected";
+    return "error";
+  } catch {
+    return "error";
+  }
+}
+
+function scanClamav(buf: Buffer, env: NodeJS.ProcessEnv): Promise<ScanResult> {
+  const host = env.CLAMAV_HOST!;
+  const port = Number(env.CLAMAV_PORT ?? 3310);
   return new Promise((resolve) => {
     const sock = connect({ host, port });
     let out = "";

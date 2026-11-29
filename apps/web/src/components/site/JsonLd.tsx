@@ -1,7 +1,9 @@
+import { siteUrl } from "@avrupadasat/core/site-url";
 import { brand } from "@avrupadasat/core/brand.config";
+import { company, contact } from "@avrupadasat/core/company.config";
 import type { ContentPage, Faq } from "@/content/types";
 
-export const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+export const SITE = siteUrl();
 
 /** JSON-LD: </script> kaçışı ile güvenli gömme */
 export function JsonLd({
@@ -26,7 +28,20 @@ export function organizationLd() {
     "@type": "Organization",
     name: brand.name,
     url: SITE,
-    email: brand.contact.email,
+    email: contact().email,
+    ...(contact().phone ? { telephone: contact().phone } : {}),
+    ...(company().name ? { legalName: company().name } : {}),
+    ...(company().street
+      ? {
+          address: {
+            "@type": "PostalAddress",
+            streetAddress: company().street,
+            postalCode: company().zip,
+            addressLocality: company().city,
+            addressCountry: "DE",
+          },
+        }
+      : {}),
     description: brand.tagline,
     areaServed: ["TR", "DE"],
   };

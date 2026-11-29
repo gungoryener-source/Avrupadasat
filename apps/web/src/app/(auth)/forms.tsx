@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { FormGuard } from "@/components/FormGuard";
 import { Submit } from "@/components/Submit";
 import {
   confirmTwoFactorAction,
@@ -47,6 +48,7 @@ export function LoginForm({ next }: { next?: string }) {
           required
         />
       </div>
+      <FormGuard resetKey={state} />
       <Submit pendingText="Giriş yapılıyor…">Giriş yap</Submit>
     </form>
   );
@@ -127,6 +129,7 @@ export function ForgotForm() {
         <label htmlFor="email">E-posta</label>
         <input id="email" name="email" type="email" required />
       </div>
+      <FormGuard resetKey={state} />
       <Submit>Bağlantı gönder</Submit>
     </form>
   );
@@ -160,6 +163,7 @@ export function SetPasswordForm({ token }: { token: string }) {
           required
         />
       </div>
+      <FormGuard resetKey={state} />
       <Submit>Şifreyi kaydet</Submit>
     </form>
   );

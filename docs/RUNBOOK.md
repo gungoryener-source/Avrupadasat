@@ -14,21 +14,26 @@ Dağıtım sırası: `pnpm --filter @avrupadasat/db migrate:deploy` → web → 
 
 ## Ortam değişkenleri
 
-Tam liste: `.env.example`. Üretimde eksik/zayıf `AUTH_SECRET`, `FIELD_ENCRYPTION_KEY`, `DATABASE_URL` veya https olmayan `NEXT_PUBLIC_SITE_URL` ile web sunucusu başlamaz.
+Tam liste: `.env.example`. Üretimde eksik/zayıf `AUTH_SECRET`, `FIELD_ENCRYPTION_KEY`, `DATABASE_URL` veya https olmayan `SITE_URL` (eski adı `NEXT_PUBLIC_SITE_URL`) ile web sunucusu başlamaz. Eksik şirket bilgileri ve avukat onayı işaretlenmemiş hukuki sayfalar derlemede uyarı verir.
 
 - `FIELD_ENCRYPTION_KEY` kaybolursa vergi no, IBAN, TOTP sırları ve alıcı adresleri okunamaz. Anahtarı secret manager'da yedekli tutun.
 - Anahtar rotasyonu (yapılacak): `v1.` önekli biçim sürümlü; yeni anahtar `v2` ile eklenip arka planda yeniden şifreleme yapılacak.
 
 ## Zamanlanmış işler
 
-Worker, `NEXT_PUBLIC_SITE_URL` ve `CRON_SECRET` tanımlıysa şunları çağırır:
+Worker, `SITE_URL` ve `CRON_SECRET` tanımlıysa şunları çağırır:
 
 | İş                                      | Sıklık | Uç nokta                  |
 | --------------------------------------- | ------ | ------------------------- |
 | Pazaryeri sipariş senkronu              | 15 dk  | `POST /api/cron/sync`     |
 | Depo palet anlık görüntüsü (faturalama) | Günlük | `POST /api/cron/snapshot` |
 
-Platform cron'u da kullanılabilir (`Authorization: Bearer $CRON_SECRET`).
+| Olay kuyruğu (e-posta, bildirim) | Günlük (Vercel) | `GET/POST /api/cron/outbox` |
+| Karantinadaki belgeleri yeniden tara | İsteğe bağlı | `GET/POST /api/cron/tarama` |
+
+Platform cron'u da kullanılabilir (`Authorization: Bearer $CRON_SECRET`). Vercel'de `apps/web/vercel.json`
+içindeki cron `outbox` işini günde bir çalıştırır; asıl işleme olayı yazan isteğin hemen ardından
+(`after()`) ve ekip paneli açıkken yapılır (`OUTBOX_RUNNER=web`, Vercel'de varsayılan).
 
 ## Aylık faturalama
 
@@ -54,10 +59,18 @@ Platform cron'u da kullanılabilir (`Authorization: Bearer $CRON_SECRET`).
 | Tag Assistant / Meta Events Manager                                                      | ⏳ Gerçek GTM ve Pixel kimlikleriyle   |
 | Sızma testi                                                                              | ⏳ Yayın öncesi bağımsız test önerilir |
 
-## E-posta (SMTP)
+## E-posta
 
-- `SMTP_URL` (ör. `smtps://kullanici:sifre@smtp.saglayici.de:465`), `MAIL_FROM`, `OPS_EMAIL` (virgülle birden fazla).
-- `SMTP_URL` yoksa worker e-postaları yalnızca loglar (`[mock:email]`); üretimde `INTEGRATIONS_MODE=live` iken SMTP yoksa gönderim hata verir ve olay yeniden denenir.
+- Sağlayıcı `MAIL_PROVIDER`: `smtp` (`SMTP_URL`), `resend` (`RESEND_API_KEY`), `postmark` (`POSTMARK_SERVER_TOKEN`) veya `mock`. Boşsa tanımlı anahtara göre seçilir. `MAIL_FROM`, `MAIL_REPLY_TO`, `OPS_EMAIL` (virgülle birden fazla).
+- Sağlayıcı yoksa e-postalar yalnızca loglanır (`[mock:email]`); üretimde `INTEGRATIONS_MODE=live` iken sağlayıcı yoksa gönderim hata verir ve olay yeniden denenir.
+- Yeniden deneme: 1 dk → 5 dk → 30 dk → 2 sa; 5. başarısızlıktan sonra kalıcı hata. Ekip paneli → Ayarlar → "Başarısız e-postalar" listesinden tek tek veya toplu yeniden denenir.
+- `.local`, `.demo`, `.test`, `.example` alan adlarına gerçek sağlayıcıyla gönderim yapılmaz (demo verisi).
+
+## Virüs taraması ve karantina
+
+- `SCANNER`: `clamav` (`CLAMAV_HOST`) veya `cloudmersive` (`CLOUDMERSIVE_API_KEY`). Boşsa tanımlı olan.
+- Tarama bitmeden belge indirilemez (423). Üretimde (demo dışı) tarayıcı yoksa yüklenen belgeler karantinada kalır; tarayıcı bağlanınca `/api/cron/tarama` veya yeni yükleme sonrası taranır.
+- Cloudmersive harici bir hizmettir: kullanmadan önce AVV ve veri işleme yeri kontrol edilmeli.
 - Üretim loglarında alıcı maskelenir, bağlantı (token) yazılmaz. Ekip bildirimleri kişisel veri içermez.
 
 ## Şifreleme anahtarı rotasyonu
@@ -122,13 +135,13 @@ Kök dizindeki `Dockerfile` üç hedef üretir; gizli değer imaja girmez:
 | `migrate` | Yalnız Prisma CLI + geçişler; dağıtımda bir kez çalışır    | 1,1 GB           |
 
 ```bash
-docker build --target web --build-arg NEXT_PUBLIC_SITE_URL=https://alan-adi -t avrupadasat-web .
+docker build --target web --build-arg SITE_URL=https://alan-adi -t avrupadasat-web .
 docker build --target worker  -t avrupadasat-worker .
 docker build --target migrate -t avrupadasat-migrate .
 ```
 
 - Sıra: `migrate` → `web` → `worker` (örnek: `deploy/compose.example.yml`). Web ve worker salt okunur dosya sistemiyle, tüm Linux yetkileri kaldırılmış hâlde test edildi.
-- `NEXT_PUBLIC_SITE_URL` derlemede gömülür; alan adı değişirse imaj yeniden derlenir.
+- `SITE_URL` derlemede gömülür; alan adı değişirse imaj yeniden derlenir.
 - Belgeler için kapsayıcıda `STORAGE_DRIVER=s3` kullanın.
 - CI her PR'da üç imajı derler ve web imajının root olmadan ayağa kalktığını doğrular (yayınlamaz). Kayıt defterine (registry) gönderme, barındırma seçilince eklenecek.
 - Kurumsal proxy arkasında derleme: CA dosyası `--secret id=ca,src=ca.crt` ile verilir, imaja kopyalanmaz.

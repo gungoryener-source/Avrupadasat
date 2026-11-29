@@ -41,7 +41,7 @@ export function ContentView({
         </nav>
         <div className="k">{page.kicker}</div>
         <h1>{page.h1}</h1>
-        <p className="lead">{page.intro}</p>
+        {page.intro && <p className="lead">{page.intro}</p>}
       </div>
       <div className="wrap content-grid">
         <div className="prose">

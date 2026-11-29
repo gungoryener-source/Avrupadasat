@@ -1,22 +1,24 @@
+import { isDemo } from "@avrupadasat/core/demo";
 import { brand } from "@avrupadasat/core/brand.config";
 import {
   formatEur,
   operations,
   packages,
   PAZARA_GIRIS_SETUP_DISCOUNT_PCT,
+  PRICE_LIST_VALID_FROM,
   PRICE_LIST_VERSION,
 } from "@avrupadasat/core/pricing";
 import { Calculator } from "@/components/site/Calculator";
 import { JsonLd, SITE } from "@/components/site/JsonLd";
 import { PlanCards, ThirdPartyFees } from "@/components/site/PlanCards";
 import { SitePage } from "@/components/site/SiteChrome";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = pageMeta("/fiyatlar", {
   title: "Fiyatlar: Almanya'da Depo, Şirket Kuruluşu ve Satış",
   description:
     "Yayınlanmış fiyat listesi: depolama €13/palet/ay, paketleme, iade, UG ve GmbH kuruluşu, aylık paketler. Kurulum ücreti yok, aylık fesih.",
-  alternates: { canonical: "/fiyatlar" },
-};
+});
 
 export default function PricesPage() {
   const rows: [string, string][] = [
@@ -147,9 +149,21 @@ export default function PricesPage() {
             <h2>Aylık maliyetinizi hemen görün</h2>
           </div>
           <Calculator />
-          <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
-            Fiyat listesi sürümü: {PRICE_LIST_VERSION}
-          </p>
+          {isDemo() ? (
+            <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
+              Fiyat listesi sürümü: {PRICE_LIST_VERSION}
+            </p>
+          ) : PRICE_LIST_VALID_FROM ? (
+            <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
+              Geçerlilik:{" "}
+              {new Date(`${PRICE_LIST_VALID_FROM}T00:00:00Z`).toLocaleDateString("tr-TR", {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+                timeZone: "UTC",
+              })}
+            </p>
+          ) : null}
         </div>
       </section>
     </SitePage>

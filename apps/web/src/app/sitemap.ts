@@ -1,9 +1,10 @@
+import { siteUrl } from "@avrupadasat/core/site-url";
 import type { MetadataRoute } from "next";
 import { guides } from "@/content/guides";
 import { legal } from "@/content/legal";
 import { services } from "@/content/services";
 
-const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const site = siteUrl();
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const u = (

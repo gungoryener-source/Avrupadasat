@@ -2,16 +2,16 @@ import { faqLd, JsonLd } from "@/components/site/JsonLd";
 import { SitePage } from "@/components/site/SiteChrome";
 import { generalFaq } from "@/content/faq";
 import { homeFaq } from "@/content/home";
+import { pageMeta } from "@/lib/seo";
 
 /** Ana sayfadaki sorular önce, genel liste sonra (aynı soru iki kez gösterilmez) */
 const allFaq = [...homeFaq, ...generalFaq.filter((g) => !/Almanya'ya gitmem/.test(g.q))];
 
-export const metadata = {
+export const metadata = pageMeta("/sss", {
   title: "Sık Sorulan Sorular",
   description:
     "Almanya'da şirket kuruluşu, depo, gümrük, vergiler, devlet destekleri ve fiyatlar hakkında sık sorulan sorular.",
-  alternates: { canonical: "/sss" },
-};
+});
 
 export default function FaqPage() {
   return (

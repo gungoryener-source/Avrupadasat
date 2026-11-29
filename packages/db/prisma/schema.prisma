@@ -390,6 +390,8 @@ model OutboxEvent {
   idempotencyKey String    @unique
   attempts       Int       @default(0)
   lastError      String?
+  /// Başarısız denemeden sonra bir sonraki deneme zamanı (artan bekleme)
+  nextAttemptAt  DateTime?
   processedAt    DateTime?
   createdAt      DateTime  @default(now())
 

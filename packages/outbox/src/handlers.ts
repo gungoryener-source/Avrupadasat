@@ -50,7 +50,7 @@ const handlers: Partial<Record<EventType, Handler>> = {
     const p = eventSchemas["notification.email.v1"].parse(payload);
     await ports.sendMail(
       p.email,
-      templates.ops(p.subject, p.body ? [p.body] : [], `${ports.appUrl}${p.href ?? ""}`),
+      templates.notice(p.subject, p.body ? [p.body] : [], `${ports.appUrl}${p.href ?? ""}`),
     );
   },
   "account.deletion_requested.v1": async (payload, row, ports) => {

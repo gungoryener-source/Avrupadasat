@@ -10,7 +10,7 @@ import {
   listDocuments,
   type DocFilter,
 } from "@/server/documents";
-import { signDownload } from "@/server/files";
+import { downloadable, SCAN_LABEL, signDownload } from "@/server/files";
 import { requireClient } from "@/server/session";
 import { UploadForm } from "../forms";
 
@@ -116,7 +116,9 @@ export default async function DocsPage({
             <tbody>
               {r.items.map((d) => {
                 const url = signDownload(d.id, s.userId);
-                const previewable = /^(application\/pdf|image\/(png|jpeg))$/.test(d.mime);
+                const ready = downloadable(d.scanStatus);
+                const previewable = ready && /^(application\/pdf|image\/(png|jpeg))$/.test(d.mime);
+                const scan = SCAN_LABEL[d.scanStatus];
                 const expired = d.expiresAt && +d.expiresAt < now;
                 return (
                   <tr key={d.id}>
@@ -124,12 +126,15 @@ export default async function DocsPage({
                       <b style={{ fontWeight: 500 }}>{d.filename}</b>
                       <div className="muted" style={{ fontSize: 12 }}>
                         {fmtSize(d.size)}
-                        {d.scanStatus === "skipped"
-                          ? " · virüs taraması yapılmadı"
-                          : d.scanStatus === "clean"
-                            ? " · tarandı"
-                            : ""}
+                        {scan && d.scanStatus !== "pending" && d.scanStatus !== "infected"
+                          ? ` · ${scan.text.toLocaleLowerCase("tr-TR")}`
+                          : ""}
                       </div>
+                      {scan && !ready && (
+                        <div style={{ marginTop: 4 }}>
+                          <Badge tone={scan.tone}>{scan.text}</Badge>
+                        </div>
+                      )}
                       {d.review === "REJECTED" && d.reviewNote && (
                         <div style={{ fontSize: 12.5, color: "var(--err)", marginTop: 4 }}>
                           Ret nedeni: {d.reviewNote}
@@ -185,9 +190,15 @@ export default async function DocsPage({
                           Önizle
                         </a>
                       )}{" "}
-                      <a className="btn btn-o btn-sm" href={url}>
-                        İndir
-                      </a>
+                      {ready ? (
+                        <a className="btn btn-o btn-sm" href={url}>
+                          İndir
+                        </a>
+                      ) : (
+                        <span className="muted" style={{ fontSize: 13 }}>
+                          Tarama bitince
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );

@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { brand } from "@avrupadasat/core/brand.config";
+import { contact, whatsappHref } from "@avrupadasat/core/company.config";
 import { Logo } from "@avrupadasat/ui";
 import { ConsentSettingsLink } from "@/components/consent";
 import { services } from "@/content/services";
 import { IconMail } from "./Icons";
 import { MobileNav } from "./MobileNav";
 import { RevealObserver } from "./Reveal";
+import { WhatsAppFloat } from "./WhatsAppButton";
 
 export const NAV = [
   { href: "/", label: "Ana Sayfa" },
@@ -53,9 +55,9 @@ export function SiteFooter() {
             <Logo inverted />
             <p className="site-footer__slogan">{brand.slogan.replace(/\.$/, "")}</p>
             <p className="site-footer__note">{brand.independenceNotice}</p>
-            <a className="site-footer__mail" href={`mailto:${brand.contact.email}`}>
+            <a className="site-footer__mail" href={`mailto:${contact().email}`}>
               <IconMail size={18} />
-              {brand.contact.email}
+              {contact().email}
             </a>
           </div>
           <div>
@@ -101,6 +103,7 @@ export function SiteFooter() {
 }
 
 export function SitePage({ children }: { children: React.ReactNode }) {
+  const wa = whatsappHref(contact().whatsapp);
   return (
     <div className="site">
       <a href="#icerik" className="skip">
@@ -109,6 +112,7 @@ export function SitePage({ children }: { children: React.ReactNode }) {
       <SiteHeader />
       <main id="icerik">{children}</main>
       <SiteFooter />
+      {wa && <WhatsAppFloat href={wa} />}
       <RevealObserver />
     </div>
   );

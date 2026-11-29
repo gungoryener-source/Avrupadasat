@@ -1,15 +1,18 @@
 import { brand } from "@avrupadasat/core/brand.config";
+import { contact, whatsappHref } from "@avrupadasat/core/company.config";
 import { LeadForm } from "@/components/LeadForm";
 import { SitePage } from "@/components/site/SiteChrome";
+import { WhatsAppLink } from "@/components/site/WhatsAppButton";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata = {
+export const metadata = pageMeta("/iletisim", {
   title: "İletişim",
-  description: `${brand.name} ile iletişime geçin: e-posta, WhatsApp ve ücretsiz uygunluk raporu formu.`,
-  alternates: { canonical: "/iletisim" },
-};
+  description: `${brand.name} ile iletişime geçin: e-posta, telefon, WhatsApp ve ücretsiz uygunluk raporu formu.`,
+});
 
 export default function ContactPage() {
-  const wa = brand.contact.whatsapp;
+  const c = contact();
+  const wa = whatsappHref(c.whatsapp);
   return (
     <SitePage>
       <div className="wrap page-head">
@@ -20,14 +23,33 @@ export default function ContactPage() {
       <div className="wrap g2" style={{ paddingBottom: 40 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>İletişim bilgileri</h2>
-          <p>
-            E-posta: <a href={`mailto:${brand.contact.email}`}>{brand.contact.email}</a>
-          </p>
+          <dl className="contact-list">
+            <dt>E-posta</dt>
+            <dd>
+              <a href={`mailto:${c.email}`}>{c.email}</a>
+            </dd>
+            {c.phone && (
+              <>
+                <dt>Telefon</dt>
+                <dd>
+                  <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}>{c.phone}</a>
+                </dd>
+              </>
+            )}
+            {c.address && (
+              <>
+                <dt>Adres</dt>
+                <dd>
+                  <address style={{ fontStyle: "normal" }}>{c.address}</address>
+                </dd>
+              </>
+            )}
+          </dl>
           {wa ? (
             <p>
-              <a className="btn" href={`https://wa.me/${wa.replace(/\D/g, "")}`} rel="noopener">
+              <WhatsAppLink className="btn" href={wa} place="iletisim">
                 WhatsApp&apos;tan yazın
-              </a>
+              </WhatsAppLink>
             </p>
           ) : (
             <p className="muted">WhatsApp hattı yakında.</p>

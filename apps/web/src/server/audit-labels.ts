@@ -1,5 +1,6 @@
 /** Denetim kaydı eylemlerinin Türkçe adları (müşteri geçmişi sekmesi) */
 export const AUDIT_LABEL: Record<string, string> = {
+  "outbox.requeued": "E-postalar yeniden kuyruğa alındı",
   "auth.login": "Giriş yaptı",
   "auth.login_failed": "Başarısız giriş",
   "auth.locked": "Hesap kilitlendi",

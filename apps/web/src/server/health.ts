@@ -2,11 +2,18 @@
  * İzleme için derin sağlık kontrolü (yalnız korumalı uçtan; içerik operasyonel, kişisel veri yok).
  * - Veritabanı erişimi
  * - Outbox: bekleyen olay sayısı, en eski bekleyenin yaşı, kalıcı başarısız (dead) olaylar
- * - Worker nabzı (SystemHeartbeat "worker")
+ * - Worker nabzı (SystemHeartbeat "worker") — yalnız kuyruğu ayrı worker işliyorsa.
+ *   Vercel'de kuyruğu web uygulaması işler (after() + cron); orada nabız aranmaz.
  */
 import { db } from "./db";
 
 export const LIMITS = { workerStaleSec: 120, oldestPendingSec: 900 } as const;
+
+/** Kuyruğu kim işliyor: OUTBOX_RUNNER=worker|web; boşsa Vercel'de web, diğer ortamlarda worker */
+export function outboxRunner(env: NodeJS.ProcessEnv = process.env): "worker" | "web" {
+  if (env.OUTBOX_RUNNER === "web" || env.OUTBOX_RUNNER === "worker") return env.OUTBOX_RUNNER;
+  return env.VERCEL ? "web" : "worker";
+}
 
 export interface HealthReport {
   status: "ok" | "warn" | "down";
@@ -39,7 +46,11 @@ export async function deepHealth(now = new Date()): Promise<HealthReport> {
   const [pending, oldest, dead, hb] = await Promise.all([
     db().outboxEvent.count({ where: { processedAt: null, attempts: { lt: 5 } } }),
     db().outboxEvent.findFirst({
-      where: { processedAt: null, attempts: { lt: 5 } },
+      where: {
+        processedAt: null,
+        attempts: { lt: 5 },
+        OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
+      },
       orderBy: { createdAt: "asc" },
       select: { createdAt: true },
     }),
@@ -56,7 +67,10 @@ export async function deepHealth(now = new Date()): Promise<HealthReport> {
   };
   const down: string[] = [];
   const warn: string[] = [];
-  if (checks.workerLastSeenSec === null || checks.workerLastSeenSec > LIMITS.workerStaleSec)
+  if (
+    outboxRunner() === "worker" &&
+    (checks.workerLastSeenSec === null || checks.workerLastSeenSec > LIMITS.workerStaleSec)
+  )
     down.push("Worker çalışmıyor (nabız yok veya eski)");
   if ((checks.outboxOldestPendingSec ?? 0) > LIMITS.oldestPendingSec)
     down.push("Olay kuyruğu birikiyor (15 dakikadan eski bekleyen olay)");

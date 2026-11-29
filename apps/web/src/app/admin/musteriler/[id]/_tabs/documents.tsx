@@ -4,7 +4,7 @@ import { ReviewForm, StaffUploadForm } from "@/components/panel/DocForms";
 import { REVIEW_TONE } from "@/components/panel/tones";
 import { Badge, Card, EmptyState, Flash, Pager, Toolbar, pageNum } from "@/components/panel/ui";
 import { DOC_KIND_LABEL, DOC_REVIEW_LABEL, listDocuments } from "@/server/documents";
-import { signDownload } from "@/server/files";
+import { downloadable, SCAN_LABEL, signDownload } from "@/server/files";
 import type { TabCtx } from "./ctx";
 
 const PREVIEW = /\.(pdf|png|jpe?g)$/i;
@@ -73,14 +73,22 @@ export async function DocumentsTab({ tenantId, userId, q }: TabCtx) {
                             Sevkiyat {d.shipment.reference}
                           </div>
                         )}
-                        <div className="row-actions" style={{ fontSize: 12.5, marginTop: 4 }}>
-                          {PREVIEW.test(d.filename) && (
-                            <a href={`${url}&gor=1`} target="_blank" rel="noopener noreferrer">
-                              Önizle
-                            </a>
-                          )}
-                          <a href={url}>İndir</a>
-                        </div>
+                        {downloadable(d.scanStatus) ? (
+                          <div className="row-actions" style={{ fontSize: 12.5, marginTop: 4 }}>
+                            {PREVIEW.test(d.filename) && (
+                              <a href={`${url}&gor=1`} target="_blank" rel="noopener noreferrer">
+                                Önizle
+                              </a>
+                            )}
+                            <a href={url}>İndir</a>
+                          </div>
+                        ) : (
+                          <div style={{ marginTop: 4 }}>
+                            <Badge tone={SCAN_LABEL[d.scanStatus]?.tone ?? "amber"}>
+                              {SCAN_LABEL[d.scanStatus]?.text ?? "Tarama bekliyor"}
+                            </Badge>
+                          </div>
+                        )}
                       </td>
                       <td data-l="Tür">{DOC_KIND_LABEL[d.kind]}</td>
                       <td data-l="Yüklendi">{fmtDate(d.createdAt)}</td>

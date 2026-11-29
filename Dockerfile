@@ -21,6 +21,7 @@ COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
+COPY packages/outbox/package.json packages/outbox/
 COPY packages/ui/package.json packages/ui/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store --mount=type=secret,id=ca,required=false \
     if [ -f /run/secrets/ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca; fi; \
@@ -30,9 +31,11 @@ FROM deps AS build
 COPY . .
 # Şema üretimi bağlantı açmaz; yapılandırma yalnız bir URL bekler
 RUN DATABASE_URL=postgresql://build:build@localhost:5432/build pnpm --filter @avrupadasat/db exec prisma generate
-# NEXT_PUBLIC_* değerleri derlemede gömülür (site haritası, kanonik adresler)
-ARG NEXT_PUBLIC_SITE_URL=https://avrupadasat.com
-ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} NEXT_OUTPUT=standalone
+# Site adresi derlemede statik sayfalara gömülür (site haritası, kanonik adresler, OG)
+ARG SITE_URL=https://avrupadasat.com
+# Eski ad (geriye uyum); boş bırakılırsa SITE_URL geçerli
+ARG NEXT_PUBLIC_SITE_URL=
+ENV SITE_URL=${SITE_URL} NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL} NEXT_OUTPUT=standalone
 RUN --mount=type=secret,id=ca,required=false \
     if [ -f /run/secrets/ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca; fi; \
     pnpm --filter @avrupadasat/web build && pnpm --filter @avrupadasat/worker build
