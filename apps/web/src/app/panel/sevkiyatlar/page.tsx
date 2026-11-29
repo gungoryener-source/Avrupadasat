@@ -6,6 +6,7 @@ import { db } from "@/server/db";
 import { DOC_KIND_LABEL, missingDocs } from "@/server/documents";
 import { STAGE_LABEL } from "@/server/labels";
 import { requireClient } from "@/server/session";
+import { lotRequired } from "@avrupadasat/core/lots";
 import { AsnForm } from "../forms";
 
 export const metadata = { title: "Sevkiyatlar" };
@@ -23,7 +24,7 @@ export default async function ShipmentsPage() {
       take: 200,
     }),
     t.stockItem.findMany({
-      select: { sku: true, name: true },
+      select: { sku: true, name: true, category: true },
       orderBy: { sku: "asc" },
       take: 2000,
     }),
@@ -97,7 +98,13 @@ export default async function ShipmentsPage() {
         </tbody>
       </table>
       <div id="yeni">
-        <AsnForm products={products} />
+        <AsnForm
+          products={products.map((p) => ({
+            sku: p.sku,
+            name: p.name,
+            lotRequired: lotRequired(p.category),
+          }))}
+        />
       </div>
     </>
   );

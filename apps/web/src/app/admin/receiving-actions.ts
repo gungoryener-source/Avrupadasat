@@ -6,6 +6,7 @@ import {
   receivingState,
   scanReceive,
   setLineCount,
+  setLineLot,
   type ReceivingState,
   type ScanOutcome,
 } from "@/server/receiving";
@@ -54,6 +55,17 @@ export async function setLineLocationAction(
   if (!st) return { state: null, error: "Yetki yok" };
   const tenantId = st.tenantId;
   const r = await assignReceiveLocations(a, tenantId, [], { [sku]: location });
+  return { error: r.ok ? undefined : r.error, state: await receivingState(a, shipmentId) };
+}
+
+export async function setLineLotAction(
+  shipmentId: string,
+  lineId: string,
+  lotNo: string,
+  expiresAt: string,
+): Promise<ConsoleResult> {
+  const a = await actor();
+  const r = await setLineLot(a, shipmentId, lineId, lotNo, expiresAt);
   return { error: r.ok ? undefined : r.error, state: await receivingState(a, shipmentId) };
 }
 

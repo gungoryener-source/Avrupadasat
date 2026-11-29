@@ -2,6 +2,7 @@
  * Depo ve stok derinliği: hareket geçmişi, elle düzeltme, raf konumu, ürün görseli,
  * yoldaki (gelen) ve ayrılmış (giden) miktarlar. Her değişiklik StockMovement + denetim kaydı bırakır.
  */
+import { fefoSort, lotRequired, normalizeLotNo, parseExpiry } from "@avrupadasat/core/lots";
 import { normalizeProduct, type ProductValues } from "@avrupadasat/core/product";
 import { z } from "zod";
 import { can, canAccessTenant, type Actor } from "@avrupadasat/core/roles";
@@ -9,6 +10,7 @@ import { forTenant } from "@avrupadasat/db";
 import { audit } from "./audit";
 import { db } from "./db";
 import { detectType, scanBuffer } from "./files";
+import { addToLots, moveLots, takeFromLot, takeFromLots } from "./lots";
 import { getObject, putObject } from "./storage";
 
 export const MOVEMENT_LABEL: Record<string, string> = {
@@ -44,11 +46,13 @@ export async function listStock(
     : {};
   const all = await t.stockItem.findMany({ where, orderBy: { sku: "asc" } });
   const incoming = await incomingBySku(tenantId);
+  const lots = await lotsBySku(tenantId);
   let items = all.map((s) => ({
     ...s,
     available: s.quantity - s.reserved,
     incoming: incoming.get(s.sku) ?? 0,
     low: s.lowStockAt != null && s.quantity - s.reserved <= s.lowStockAt,
+    lots: lots.get(s.sku) ?? [],
   }));
   if (f.low) items = items.filter((i) => i.low);
   return {
@@ -64,6 +68,43 @@ export async function listStock(
       low: items.filter((i) => i.low).length,
     },
   };
+}
+
+export type LotView = {
+  id: string;
+  lotNo: string | null;
+  expiresAt: Date | null;
+  location: string | null;
+  quantity: number;
+};
+
+/** Firmanın tüm partileri, SKU bazında FEFO sırasıyla */
+export async function lotsBySku(tenantId: string): Promise<Map<string, LotView[]>> {
+  const rows = await forTenant(db(), tenantId).stockLot.findMany({
+    where: { quantity: { gt: 0 } },
+    select: {
+      id: true,
+      sku: true,
+      lotNo: true,
+      expiresAt: true,
+      location: true,
+      quantity: true,
+      createdAt: true,
+    },
+  });
+  const m = new Map<string, LotView[]>();
+  for (const l of fefoSort(rows)) {
+    const arr = m.get(l.sku) ?? [];
+    arr.push({
+      id: l.id,
+      lotNo: l.lotNo,
+      expiresAt: l.expiresAt,
+      location: l.location,
+      quantity: l.quantity,
+    });
+    m.set(l.sku, arr);
+  }
+  return m;
 }
 
 export async function incomingBySku(tenantId: string) {
@@ -117,6 +158,10 @@ const adjustInput = z.object({
     .refine((n) => n !== 0, "Sıfırdan farklı olmalı")
     .refine((n) => Math.abs(n) <= 100_000, "Çok büyük"),
   note: z.string().trim().min(3, "Neden yazın (en az 3 karakter)").max(200),
+  /** Çıkışta: belirli parti (boşsa FEFO). Girişte: yeni partinin no ve SKT'si */
+  lotId: z.string().trim().max(40).optional(),
+  lotNo: z.string().trim().max(40).optional(),
+  expiresAt: z.string().trim().max(20).optional(),
 });
 
 /** Tek ürün giriş/çıkış düzeltmesi (yalnız depo yetkisi). Ayrılmış miktarın altına düşülemez. */
@@ -136,17 +181,48 @@ export async function adjustStock(
       fieldErrors: Object.fromEntries(p.error.issues.map((i) => [String(i.path[0]), i.message])),
     };
   const { sku, delta, note } = p.data;
+  const lotNo = normalizeLotNo(p.data.lotNo);
+  const expiresAt = parseExpiry(p.data.expiresAt);
+  if (lotNo === undefined)
+    return { ok: false, error: "Formu kontrol edin", fieldErrors: { lotNo: "Geçersiz parti no" } };
+  if (expiresAt === undefined)
+    return {
+      ok: false,
+      error: "Formu kontrol edin",
+      fieldErrors: { expiresAt: "Tarih GG.AA.YYYY biçiminde olmalı" },
+    };
   const err = await db().$transaction(async (tx) => {
     const item = await tx.stockItem.findUnique({ where: { tenantId_sku: { tenantId, sku } } });
     if (!item) return "Bilinmeyen SKU";
     if (item.quantity + delta < item.reserved)
       return `Stok ayrılmış miktarın (${item.reserved}) altına düşemez`;
+    let usedLot: string | null = null;
+    if (delta > 0) {
+      if (lotRequired(item.category) && (!lotNo || !expiresAt))
+        return "Bu üründe stok girişi için parti no ve SKT zorunlu";
+      await addToLots(tx, tenantId, sku, delta, { lotNo, expiresAt, location: item.location });
+      usedLot = lotNo;
+    } else if (p.data.lotId) {
+      const r = await takeFromLot(tx, tenantId, p.data.lotId, -delta);
+      if (!r.ok) return r.error;
+      usedLot = r.lotNo;
+    } else {
+      await takeFromLots(tx, tenantId, sku, -delta, { includeExpired: true });
+    }
     await tx.stockItem.update({
       where: { id: item.id },
       data: { quantity: { increment: delta } },
     });
     await tx.stockMovement.create({
-      data: { tenantId, sku, delta, reason: "ADJUST", note, actorUserId: actor.userId },
+      data: {
+        tenantId,
+        sku,
+        delta,
+        reason: "ADJUST",
+        note,
+        lotNo: usedLot,
+        actorUserId: actor.userId,
+      },
     });
     await audit(
       {
@@ -181,15 +257,19 @@ export async function setLocation(
   const item = await t.stockItem.findFirst({ where: { sku } });
   if (!item) return { ok: false, error: "Bilinmeyen SKU" };
   if ((item.location ?? "") === loc) return { ok: true };
-  await t.stockItem.update({ where: { id: item.id }, data: { location: loc || null } });
-  await t.stockMovement.create({
-    data: {
-      sku,
-      delta: 0,
-      reason: "MOVE",
-      note: `Konum: ${item.location ?? "—"} → ${loc || "—"}`,
-      actorUserId: actor.userId,
-    } as never,
+  await db().$transaction(async (tx) => {
+    await tx.stockItem.update({ where: { id: item.id }, data: { location: loc || null } });
+    await moveLots(tx, tenantId, sku, item.location, loc || null);
+    await tx.stockMovement.create({
+      data: {
+        tenantId,
+        sku,
+        delta: 0,
+        reason: "MOVE",
+        note: `Konum: ${item.location ?? "—"} → ${loc || "—"}`,
+        actorUserId: actor.userId,
+      },
+    });
   });
   return { ok: true };
 }

@@ -7,13 +7,16 @@ import { registrationSteps } from "@avrupadasat/core/events";
 import { audit } from "@/server/audit";
 import { db } from "@/server/db";
 import { missingDocs } from "@/server/documents";
+import { normalizeLotNo, parseExpiry } from "@avrupadasat/core/lots";
 import { assignReceiveLocations } from "@/server/receiving";
 import { updateRegistrationStep } from "@/server/registration";
 import { requireStaff } from "@/server/session";
 import {
   advanceStage,
   importStockCounts,
+  receiveLotGaps,
   receiveShipment,
+  type ReceiveCount,
   updateShipmentTransport,
 } from "@/server/shipments";
 
@@ -110,17 +113,27 @@ export async function receiveAction(fd: FormData) {
   const tenantId = z.string().min(1).parse(fd.get("tenantId"));
   const shipmentId = z.string().min(1).parse(fd.get("shipmentId"));
   const s = await scoped("shipment.write", tenantId);
-  const counts: { sku: string; receivedQty: number; damagedQty: number }[] = [];
+  const counts: ReceiveCount[] = [];
+  const back = (msg: string) =>
+    redirect(`/admin/sevkiyatlar/${shipmentId}?hata=${encodeURIComponent(msg)}`);
   for (const [k, v] of fd.entries()) {
     if (typeof k === "string" && k.startsWith("r:")) {
       const sku = k.slice(2);
+      const lotNo = normalizeLotNo(String(fd.get(`n:${sku}`) ?? ""));
+      const expiresAt = parseExpiry(String(fd.get(`e:${sku}`) ?? ""));
+      if (lotNo === undefined) back(`${sku}: geçersiz parti no`);
+      if (expiresAt === undefined) back(`${sku}: geçersiz SKT`);
       counts.push({
         sku,
         receivedQty: Math.max(0, Math.trunc(Number(v))),
         damagedQty: Math.max(0, Math.trunc(Number(fd.get(`d:${sku}`) ?? 0))),
+        lotNo: lotNo ?? null,
+        expiresAt: expiresAt ?? null,
       });
     }
   }
+  const gaps = await receiveLotGaps(tenantId, shipmentId, counts);
+  if (gaps.length) back(`Parti no ve SKT zorunlu: ${gaps.join(", ")}`);
   // Raf ataması zorunlu (sağlam kabul edilen her ürün için)
   const provided: Record<string, string> = {};
   for (const c of counts) provided[c.sku] = String(fd.get(`l:${c.sku}`) ?? "");
@@ -130,7 +143,7 @@ export async function receiveAction(fd: FormData) {
     counts.filter((c) => c.receivedQty - c.damagedQty > 0).map((c) => c.sku),
     provided,
   );
-  if (!loc.ok) redirect(`/admin/sevkiyatlar/${shipmentId}?hata=${encodeURIComponent(loc.error)}`);
+  if (!loc.ok) back(loc.error);
   await receiveShipment(tenantId, shipmentId, counts, s.userId);
   revalidatePath(`/admin/sevkiyatlar/${shipmentId}`);
 }

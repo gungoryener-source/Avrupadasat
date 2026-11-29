@@ -4,10 +4,11 @@
  * cihaz aynı sevkiyatı okutabilir, sayfa yenilense de sayım kaybolmaz. Stoğa işleme yalnız
  * "Mal kabulü tamamla" ile (receiveShipment) yapılır.
  */
+import { lotRequired, normalizeLotNo, parseExpiry } from "@avrupadasat/core/lots";
 import { can, canAccessTenant, isExternal, type Actor } from "@avrupadasat/core/roles";
 import { isLabelCode, normalizeScan, parseShelfScan } from "./barcode";
 import { db } from "./db";
-import { receiveShipment } from "./shipments";
+import { receiveLotGaps, receiveShipment } from "./shipments";
 import { setLocation } from "./stock";
 
 export interface CountLine {
@@ -22,6 +23,10 @@ export interface CountLine {
   quantity: number;
   counted: number;
   damaged: number;
+  lotNo: string | null;
+  /** YYYY-AA-GG */
+  expiresAt: string | null;
+  lotRequired: boolean;
 }
 
 export interface ReceivingState {
@@ -76,6 +81,7 @@ export async function receivingState(
       ean: true,
       imageKey: true,
       location: true,
+      category: true,
     },
   });
   const bySku = new Map(items.map((i) => [i.sku, i]));
@@ -99,6 +105,9 @@ export async function receivingState(
         quantity: l.quantity,
         counted: l.countedQty,
         damaged: l.countedDamaged,
+        lotNo: l.lotNo,
+        expiresAt: l.expiresAt?.toISOString().slice(0, 10) ?? null,
+        lotRequired: lotRequired(i?.category),
       };
     }),
   };
@@ -207,6 +216,28 @@ export async function setLineCount(
   return r.count ? { ok: true } : { ok: false, error: "Satır bulunamadı" };
 }
 
+/** Satırın parti no ve SKT'si (mal kabulde depo girer veya ASN'deki değeri düzeltir) */
+export async function setLineLot(
+  actor: Actor,
+  shipmentId: string,
+  lineId: string,
+  lotRaw: string,
+  expiryRaw: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const sh = await shipmentFor(actor, shipmentId);
+  if (!sh) return { ok: false, error: "Yetki yok" };
+  if (sh.receivedAt) return { ok: false, error: "Mal kabul tamamlandı" };
+  const lotNo = normalizeLotNo(lotRaw);
+  if (lotNo === undefined) return { ok: false, error: "Geçersiz parti no" };
+  const expiresAt = parseExpiry(expiryRaw);
+  if (expiresAt === undefined) return { ok: false, error: "SKT GG.AA.YYYY biçiminde olmalı" };
+  const r = await db().asnLine.updateMany({
+    where: { id: lineId, shipmentId: sh.id, tenantId: sh.tenantId },
+    data: { lotNo, expiresAt },
+  });
+  return r.count ? { ok: true } : { ok: false, error: "Satır bulunamadı" };
+}
+
 /** Taslak sayımı stoğa işler (fark varsa onay gerekir) */
 export async function completeCounted(
   actor: Actor,
@@ -230,12 +261,14 @@ export async function completeCounted(
     lines.filter((l) => l.countedQty - l.countedDamaged > 0).map((l) => l.sku),
   );
   if (!loc.ok) return { ok: false, error: loc.error };
-  await receiveShipment(
-    sh.tenantId,
-    sh.id,
-    lines.map((l) => ({ sku: l.sku, receivedQty: l.countedQty, damagedQty: l.countedDamaged })),
-    actor.userId,
-  );
+  const counts = lines.map((l) => ({
+    sku: l.sku,
+    receivedQty: l.countedQty,
+    damagedQty: l.countedDamaged,
+  }));
+  const gaps = await receiveLotGaps(sh.tenantId, sh.id, counts);
+  if (gaps.length) return { ok: false, error: `Parti no ve SKT zorunlu: ${gaps.join(", ")}` };
+  await receiveShipment(sh.tenantId, sh.id, counts, actor.userId);
   return { ok: true };
 }
 

@@ -6,11 +6,13 @@ import {
   PRODUCT_CSV_HEADERS,
   type ProductValues,
 } from "@avrupadasat/core/product";
+import { formatExpiry, lotRequired, normalizeLotNo, parseExpiry } from "@avrupadasat/core/lots";
 import { forTenant, type ShipmentStage } from "@avrupadasat/db";
 import { z } from "zod";
 import { audit } from "./audit";
 import { csvObjects } from "./csv";
 import { db } from "./db";
+import { addToLots, takeFromLots } from "./lots";
 import { emit } from "./outbox";
 
 export const asnInput = z.object({
@@ -29,6 +31,8 @@ export const asnInput = z.object({
       z.object({
         sku: z.string().trim().min(1).max(60),
         quantity: z.number().int().min(1).max(1_000_000),
+        lotNo: z.string().max(40).nullish(),
+        expiresAt: z.date().nullish(),
       }),
     )
     .min(1, "En az bir ürün satırı gerekli")
@@ -36,30 +40,60 @@ export const asnInput = z.object({
 });
 export type AsnInput = z.infer<typeof asnInput>;
 
-/** "SKU;adet" satırları veya başlıklı CSV (sku, adet/quantity) */
+type AsnLineIn = { sku: string; quantity: number; lotNo?: string | null; expiresAt?: Date | null };
+
+/**
+ * "SKU;adet[;parti;SKT]" satırları veya başlıklı CSV (sku, adet/quantity, parti/lot, skt).
+ * Aynı SKU tekrar ederse adetler toplanır; bir sevkiyatta ürün başına tek parti bildirilir.
+ */
 export function parseAsnLines(text: string): {
-  lines: { sku: string; quantity: number }[];
+  lines: AsnLineIn[];
   errors: string[];
 } {
   const errors: string[] = [];
   const raw = text.trim();
   if (!raw) return { lines: [], errors: ["Ürün satırı yok"] };
-  const hasHeader = /^﻿?\s*sku/i.test(raw);
+  const hasHeader = /^\uFEFF?\s*sku/i.test(raw);
   const objs = hasHeader
     ? csvObjects(raw)
     : raw.split(/\r?\n/).map((l) => {
-        const [sku, q] = l.split(/[;,\t]/);
-        return { sku: sku ?? "", adet: q ?? "" };
+        const [sku, q, lot, skt] = l.split(/[;,\t]/);
+        return { sku: sku ?? "", adet: q ?? "", parti: lot ?? "", skt: skt ?? "" };
       });
-  const map = new Map<string, number>();
+  const map = new Map<string, AsnLineIn>();
   objs.forEach((o, i) => {
     const sku = (o.sku ?? "").trim();
     const q = Number((o.adet ?? o.quantity ?? o.miktar ?? "").replace(/\./g, ""));
     if (!sku) return;
-    if (!Number.isInteger(q) || q <= 0) errors.push(`Satır ${i + 1}: geçersiz adet (${sku})`);
-    else map.set(sku, (map.get(sku) ?? 0) + q);
+    if (!Number.isInteger(q) || q <= 0) {
+      errors.push(`Satır ${i + 1}: geçersiz adet (${sku})`);
+      return;
+    }
+    const lotNo = normalizeLotNo(o.parti ?? o.lot);
+    const expiresAt = parseExpiry(o.skt ?? o.expiry);
+    if (lotNo === undefined) {
+      errors.push(`Satır ${i + 1}: geçersiz parti no (${sku})`);
+      return;
+    }
+    if (expiresAt === undefined) {
+      errors.push(`Satır ${i + 1}: SKT GG.AA.YYYY biçiminde olmalı (${sku})`);
+      return;
+    }
+    const prev = map.get(sku);
+    if (prev) {
+      if (
+        (prev.lotNo ?? null) !== lotNo ||
+        (prev.expiresAt?.getTime() ?? null) !== (expiresAt?.getTime() ?? null)
+      ) {
+        errors.push(
+          `Satır ${i + 1}: ${sku} için farklı parti; bir sevkiyatta ürün başına tek parti`,
+        );
+        return;
+      }
+      prev.quantity += q;
+    } else map.set(sku, { sku, quantity: q, lotNo, expiresAt });
   });
-  return { lines: [...map].map(([sku, quantity]) => ({ sku, quantity })), errors };
+  return { lines: [...map.values()], errors };
 }
 
 export async function createAsn(tenantId: string, input: AsnInput, actorUserId: string) {
@@ -157,10 +191,47 @@ export async function advanceStage(
 }
 
 /** Mal kabul: sayım sonuçları stoğa işlenir; hasarlı adet stoğa girmez */
+export type ReceiveCount = {
+  sku: string;
+  receivedQty: number;
+  damagedQty: number;
+  /** Verilmezse ASN satırındaki parti/SKT kullanılır */
+  lotNo?: string | null;
+  expiresAt?: Date | null;
+};
+
+/**
+ * Mal kabul öncesi parti kontrolü: gıda/kozmetik gibi kategorilerde sağlam kabul edilen
+ * her ürünün parti no ve SKT'si olmalı. Döner: eksik SKU'lar.
+ */
+export async function receiveLotGaps(
+  tenantId: string,
+  shipmentId: string,
+  counts: ReceiveCount[],
+): Promise<string[]> {
+  const t = forTenant(db(), tenantId);
+  const s = await t.shipment.findFirst({ where: { id: shipmentId }, include: { lines: true } });
+  if (!s) return [];
+  const good = counts.filter((c) => c.receivedQty - c.damagedQty > 0);
+  const items = await t.stockItem.findMany({
+    where: { sku: { in: good.map((c) => c.sku) } },
+    select: { sku: true, category: true },
+  });
+  const cat = new Map(items.map((i) => [i.sku, i.category]));
+  const line = new Map(s.lines.map((l) => [l.sku, l]));
+  return good
+    .filter((c) => {
+      if (!lotRequired(cat.get(c.sku))) return false;
+      const l = line.get(c.sku);
+      return !(c.lotNo ?? l?.lotNo) || !(c.expiresAt ?? l?.expiresAt);
+    })
+    .map((c) => c.sku);
+}
+
 export async function receiveShipment(
   tenantId: string,
   shipmentId: string,
-  counts: { sku: string; receivedQty: number; damagedQty: number }[],
+  counts: ReceiveCount[],
   actorUserId: string,
 ) {
   const t = forTenant(db(), tenantId);
@@ -173,21 +244,40 @@ export async function receiveShipment(
     if (c.receivedQty < 0 || c.damagedQty < 0 || c.damagedQty > c.receivedQty)
       throw new Error(`Geçersiz sayım: ${c.sku}`);
   }
+  const gaps = await receiveLotGaps(tenantId, shipmentId, counts);
+  if (gaps.length) throw new Error(`Parti no ve SKT zorunlu: ${gaps.join(", ")}`);
   await db().$transaction(async (tx) => {
     for (const c of counts) {
       const line = bySku.get(c.sku)!;
+      const lotNo = c.lotNo !== undefined ? c.lotNo : line.lotNo;
+      const expiresAt = c.expiresAt !== undefined ? c.expiresAt : line.expiresAt;
       await tx.asnLine.update({
         where: { id: line.id },
-        data: { receivedQty: c.receivedQty, damagedQty: c.damagedQty },
+        data: { receivedQty: c.receivedQty, damagedQty: c.damagedQty, lotNo, expiresAt },
       });
       const good = c.receivedQty - c.damagedQty;
       if (good > 0) {
-        await tx.stockItem.update({
+        const item = await tx.stockItem.update({
           where: { tenantId_sku: { tenantId, sku: c.sku } },
           data: { quantity: { increment: good } },
         });
+        await addToLots(tx, tenantId, c.sku, good, {
+          lotNo,
+          expiresAt,
+          location: item.location,
+          refId: s.id,
+        });
         await tx.stockMovement.create({
-          data: { tenantId, sku: c.sku, delta: good, reason: "RECEIVE", refId: s.id, actorUserId },
+          data: {
+            tenantId,
+            sku: c.sku,
+            delta: good,
+            reason: "RECEIVE",
+            refId: s.id,
+            actorUserId,
+            lotNo,
+            note: expiresAt ? `SKT ${formatExpiry(expiresAt)}` : null,
+          },
         });
       }
       if (c.damagedQty > 0) {
@@ -316,6 +406,8 @@ export async function importStockCounts(tenantId: string, csvText: string, actor
       const delta = qty - item.quantity;
       if (delta === 0) continue;
       await tx.stockItem.update({ where: { id: item.id }, data: { quantity: qty } });
+      if (delta > 0) await addToLots(tx, tenantId, sku, delta, { location: item.location });
+      else await takeFromLots(tx, tenantId, sku, -delta, { includeExpired: true });
       await tx.stockMovement.create({
         data: {
           tenantId,

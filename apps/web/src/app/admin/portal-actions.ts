@@ -371,7 +371,14 @@ export async function adjustStockAction(_: FormState, fd: FormData): Promise<For
   const r = await adjustStock(
     s.actor,
     tenantId,
-    { sku: str(fd, "sku"), delta: Number.isFinite(qty) ? dir * qty : NaN, note: str(fd, "note") },
+    {
+      sku: str(fd, "sku"),
+      delta: Number.isFinite(qty) ? dir * qty : NaN,
+      note: str(fd, "note"),
+      lotId: opt(fd, "lotId"),
+      lotNo: dir > 0 ? opt(fd, "lotNo") : undefined,
+      expiresAt: dir > 0 ? opt(fd, "expiresAt") : undefined,
+    },
     await clientIp(),
   );
   if (!r.ok) return { error: r.error, fieldErrors: r.fieldErrors };

@@ -36,22 +36,29 @@ function Result({ state }: { state: PanelState }) {
   );
 }
 
-type AsnRow = { key: number; sku: string; qty: string };
+type AsnRow = { key: number; sku: string; qty: string; lot: string; skt: string };
+const emptyRow = (key: number): AsnRow => ({ key, sku: "", qty: "", lot: "", skt: "" });
 
 /**
  * Sevkiyat bildirimi (ASN): ürünler katalogdan seçilir, adet girilir (CSV yükleme de var).
- * Tablo gizli "lines" alanına "SKU;adet" olarak yazılır; sunucu aynı ayrıştırıcıyı kullanır.
+ * Tablo gizli "lines" alanına "SKU;adet;parti;SKT" olarak yazılır; sunucu aynı ayrıştırıcıyı kullanır.
+ * Gıda/kozmetik gibi ürünlerde parti no ve SKT zorunludur (mal kabulde depo da girebilir).
  */
-export function AsnForm({ products }: { products: { sku: string; name: string }[] }) {
+export function AsnForm({
+  products,
+}: {
+  products: { sku: string; name: string; lotRequired: boolean }[];
+}) {
   const [state, action] = useActionState(createAsnAction, undefined);
-  const [rows, setRows] = useState<AsnRow[]>([{ key: 1, sku: "", qty: "" }]);
+  const [rows, setRows] = useState<AsnRow[]>([emptyRow(1)]);
+  const needsLot = new Set(products.filter((p) => p.lotRequired).map((p) => p.sku));
   const seq = useRef(1);
   const set = (key: number, patch: Partial<AsnRow>) =>
     setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   const used = new Set(rows.map((r) => r.sku).filter(Boolean));
   const lines = rows
     .filter((r) => r.sku && r.qty)
-    .map((r) => `${r.sku};${r.qty}`)
+    .map((r) => `${r.sku};${r.qty};${r.lot.trim()};${r.skt}`)
     .join("\n");
   const total = rows.reduce((a, r) => a + (Number(r.qty) > 0 ? Number(r.qty) : 0), 0);
   return (
@@ -132,6 +139,22 @@ export function AsnForm({ products }: { products: { sku: string; name: string }[
                 value={r.qty}
                 onChange={(e) => set(r.key, { qty: e.target.value })}
               />
+              <input
+                aria-label={`Ürün ${i + 1} parti no`}
+                placeholder={needsLot.has(r.sku) ? "Parti no *" : "Parti no"}
+                maxLength={40}
+                required={needsLot.has(r.sku)}
+                value={r.lot}
+                onChange={(e) => set(r.key, { lot: e.target.value })}
+              />
+              <input
+                aria-label={`Ürün ${i + 1} SKT`}
+                type="date"
+                title="Son kullanma tarihi"
+                required={needsLot.has(r.sku)}
+                value={r.skt}
+                onChange={(e) => set(r.key, { skt: e.target.value })}
+              />
               <button
                 type="button"
                 className="linklike"
@@ -148,7 +171,7 @@ export function AsnForm({ products }: { products: { sku: string; name: string }[
             <button
               type="button"
               className="btn btn-o btn-sm"
-              onClick={() => setRows((x) => [...x, { key: ++seq.current, sku: "", qty: "" }])}
+              onClick={() => setRows((x) => [...x, emptyRow(++seq.current)])}
               disabled={rows.length >= products.length}
             >
               + Ürün ekle
@@ -160,10 +183,15 @@ export function AsnForm({ products }: { products: { sku: string; name: string }[
             )}
           </div>
         )}
+        {rows.some((r) => needsLot.has(r.sku)) && (
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+            * Gıda ve kozmetik ürünlerinde parti no ve son kullanma tarihi zorunludur.
+          </p>
+        )}
         <input type="hidden" name="lines" value={lines} />
       </fieldset>
       <div className="field">
-        <label htmlFor="linesFile">veya CSV yükleyin (başlıklar: sku;adet)</label>
+        <label htmlFor="linesFile">veya CSV yükleyin (başlıklar: sku;adet;parti;skt)</label>
         <input id="linesFile" name="linesFile" type="file" accept=".csv,text/csv" />
       </div>
       <Submit>Sevkiyatı bildir</Submit>

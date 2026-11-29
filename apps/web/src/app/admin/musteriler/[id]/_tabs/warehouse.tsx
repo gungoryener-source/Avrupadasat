@@ -3,7 +3,7 @@ import { can } from "@avrupadasat/core/roles";
 import { forTenant } from "@avrupadasat/db";
 import { fmtDate } from "@/components/AppShell";
 import { AdjustForm, LocationForm, StaffImageForm } from "@/components/panel/StockForms";
-import { MovementTable, Thumb } from "@/components/panel/StockViews";
+import { LotSummary, MovementTable, Thumb } from "@/components/panel/StockViews";
 import { Badge, Card, EmptyState, Stat, Tabs, Toolbar, pageNum } from "@/components/panel/ui";
 import { Submit } from "@/components/Submit";
 import { db } from "@/server/db";
@@ -87,6 +87,7 @@ export async function WarehouseTab({ tenantId, actor, q }: TabCtx) {
                     <tr>
                       <th>Ürün</th>
                       <th>Raf</th>
+                      <th>Parti / SKT</th>
                       <th className="num">Depoda</th>
                       <th className="num">Yolda</th>
                       <th className="num">Ayrılmış</th>
@@ -113,6 +114,9 @@ export async function WarehouseTab({ tenantId, actor, q }: TabCtx) {
                             (s.location ?? "—")
                           )}
                         </td>
+                        <td data-l="Parti / SKT">
+                          <LotSummary lots={s.lots} />
+                        </td>
                         <td data-l="Depoda" className="num">
                           {s.quantity}
                         </td>
@@ -129,7 +133,7 @@ export async function WarehouseTab({ tenantId, actor, q }: TabCtx) {
                           <td data-l="İşlem" style={{ minWidth: 200 }}>
                             <details className="drawer">
                               <summary>Düzelt / görsel</summary>
-                              <AdjustForm tenantId={tenantId} sku={s.sku} />
+                              <AdjustForm tenantId={tenantId} sku={s.sku} lots={s.lots} />
                               <div style={{ height: 12 }} />
                               <StaffImageForm tenantId={tenantId} sku={s.sku} />
                             </details>

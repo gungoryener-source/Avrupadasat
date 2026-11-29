@@ -1,5 +1,8 @@
+"use client";
 /** Ekip stok formları: giriş/çıkış düzeltmesi, raf konumu, ürün görseli */
 import { ActionForm, FieldError } from "@/components/panel/ActionForm";
+import { useState } from "react";
+import { formatExpiry } from "@avrupadasat/core/lots";
 import { Submit } from "@/components/Submit";
 import {
   adjustStockAction,
@@ -7,7 +10,16 @@ import {
   staffProductImageAction,
 } from "@/app/admin/portal-actions";
 
-export function AdjustForm({ tenantId, sku }: { tenantId: string; sku: string }) {
+export function AdjustForm({
+  tenantId,
+  sku,
+  lots = [],
+}: {
+  tenantId: string;
+  sku: string;
+  lots?: { id: string; lotNo: string | null; expiresAt: Date | null; quantity: number }[];
+}) {
+  const [dir, setDir] = useState("in");
   return (
     <ActionForm action={adjustStockAction}>
       <input type="hidden" name="tenantId" value={tenantId} />
@@ -15,7 +27,7 @@ export function AdjustForm({ tenantId, sku }: { tenantId: string; sku: string })
       <div className="form-row">
         <div className="field">
           <label htmlFor={`dir-${sku}`}>Yön</label>
-          <select id={`dir-${sku}`} name="dir" defaultValue="in">
+          <select id={`dir-${sku}`} name="dir" value={dir} onChange={(e) => setDir(e.target.value)}>
             <option value="in">Giriş (+)</option>
             <option value="out">Çıkış (−)</option>
           </select>
@@ -26,6 +38,35 @@ export function AdjustForm({ tenantId, sku }: { tenantId: string; sku: string })
           <FieldError name="delta" />
         </div>
       </div>
+      {dir === "in" ? (
+        <div className="form-row">
+          <div className="field">
+            <label htmlFor={`lot-${sku}`}>Parti no</label>
+            <input id={`lot-${sku}`} name="lotNo" maxLength={40} />
+            <FieldError name="lotNo" />
+          </div>
+          <div className="field">
+            <label htmlFor={`exp-${sku}`}>SKT</label>
+            <input id={`exp-${sku}`} name="expiresAt" type="date" />
+            <FieldError name="expiresAt" />
+          </div>
+        </div>
+      ) : (
+        lots.length > 1 && (
+          <div className="field">
+            <label htmlFor={`lotid-${sku}`}>Parti</label>
+            <select id={`lotid-${sku}`} name="lotId" defaultValue="">
+              <option value="">Otomatik (önce SKT&apos;si en yakın)</option>
+              {lots.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.lotNo ?? "partisiz"}
+                  {l.expiresAt ? ` · SKT ${formatExpiry(l.expiresAt)}` : ""} · {l.quantity} adet
+                </option>
+              ))}
+            </select>
+          </div>
+        )
+      )}
       <div className="field">
         <label htmlFor={`note-${sku}`}>Neden</label>
         <input
