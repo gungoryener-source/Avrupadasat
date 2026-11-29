@@ -6,7 +6,13 @@ import { STEP_LABEL } from "@avrupadasat/core/labels";
 import { fmtDate } from "@/components/AppShell";
 import { Badge, Card, EmptyState, PageHeader, WorkBadge } from "@/components/panel/ui";
 import { IconReceipt } from "@/components/site/Icons";
-import { getCompany, listFilings, TAX_KIND_LABEL } from "@/server/company";
+import {
+  effectiveStepStatus,
+  getCompany,
+  listFilings,
+  stepValueText,
+  TAX_KIND_LABEL,
+} from "@/server/company";
 import { db } from "@/server/db";
 import { DOC_REVIEW_LABEL } from "@/server/documents";
 import { signDownload } from "@/server/files";
@@ -29,7 +35,10 @@ export default async function TaxPage() {
   const [c, filings, reg, docs, invoices] = await Promise.all([
     getCompany(tid),
     listFilings(tid),
-    t.registrationTask.findMany({ where: { step: { in: ["VERGI_NO", "UST_ID", "EORI"] } } }),
+    t.registrationTask.findMany({
+      where: { step: { in: ["VERGI_NO", "UST_ID", "EORI"] } },
+      orderBy: { step: "asc" },
+    }),
     t.document.findMany({
       where: {
         internal: false,
@@ -65,7 +74,7 @@ export default async function TaxPage() {
           <div className="st-v" style={{ fontSize: 18 }}>
             {c.vatId ?? "—"}
           </div>
-          <div className="st-h">{c.vatId ? "Kayıtlı" : "Kayıt bekleniyor"}</div>
+          <div className="st-h">{c.vatId ? "Kayıtlı" : "Kayıt sürüyor"}</div>
         </div>
         <div className="st">
           <div className="st-l">Vergi numarası</div>
@@ -183,11 +192,14 @@ export default async function TaxPage() {
             <ul className="ls">
               {reg.length === 0 && <li className="muted">Kayıt adımı tanımlanmadı.</li>}
               {reg.map((r) => {
-                const [l, tone] = REG_STATUS[r.status] ?? [r.status, "neutral"];
+                const eff = effectiveStepStatus(c, r.step, r.status);
+                const [l, tone] = REG_STATUS[eff] ?? [eff, "neutral"];
+                const val = eff === "TAMAM" ? stepValueText(c, r.step) : null;
                 return (
                   <li key={r.id}>
                     <div className="ls-main">
                       <b>{STEP_LABEL[r.step]}</b>
+                      {val && <small className="mono">{val}</small>}
                       {r.note && <small>{r.note}</small>}
                     </div>
                     <Badge tone={tone}>{l}</Badge>

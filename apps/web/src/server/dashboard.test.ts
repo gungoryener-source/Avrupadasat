@@ -99,10 +99,19 @@ describe.skipIf(!process.env.DATABASE_URL)("genel bakış verileri", () => {
     expect(r.some((x) => x.externalId.endsWith("-o"))).toBe(false);
   });
 
-  it("sevkiyat zaman çizelgesi: gümrükteki sevkiyatta sıradaki adım depo kabul", async () => {
+  it("sevkiyat zaman çizelgesi: kayıtlı aşama 'şu an' (liste ve ekip paneliyle aynı)", async () => {
     const [s] = await activeShipments(T);
-    expect(s?.steps.map((x) => x.done)).toEqual([true, true, true, false, false]);
-    expect(s?.steps.find((x) => x.current)?.key).toBe("DEPO_KABUL");
+    expect(s?.stage).toBe("GUMRUK");
+    expect(s?.steps.map((x) => x.key)).toEqual([
+      "FABRIKA",
+      "TR_CIKIS",
+      "AB_GIRIS",
+      "GUMRUK",
+      "DEPO_KABUL",
+      "STOK",
+    ]);
+    expect(s?.steps.map((x) => x.done)).toEqual([true, true, true, false, false, false]);
+    expect(s?.steps.find((x) => x.current)?.key).toBe("GUMRUK");
   });
 
   it("stok sağlığı: eşik altı ürün başta", async () => {

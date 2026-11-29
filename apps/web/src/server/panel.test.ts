@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csvCell, parseCsv, toCsv } from "./csv";
+import { encryptField } from "@avrupadasat/db";
 import { db } from "./db";
 import { uploadDocument } from "./documents";
 import { detectType, sanitizeFilename, signDownload, verifyDownload } from "./files";
@@ -18,6 +19,17 @@ import {
 } from "./shipments";
 
 process.env.STORAGE_DIR = mkdtempSync(path.join(tmpdir(), "as-store-"));
+
+/** Tüm kayıt adımlarının resmî değerleri (test) */
+const FILLED = {
+  registerNumber: "HRB 1",
+  registerCourt: "Amtsgericht Test",
+  registeredAt: new Date("2026-01-01"),
+  taxNumberEnc: encryptField("1234567890"),
+  vatId: "DE123456789",
+  eoriNumber: "DE1",
+  lucidNumber: "DE1234567890123",
+};
 
 describe("CSV", () => {
   it("noktalı virgül, tırnak, BOM ve CRLF", () => {
@@ -248,7 +260,17 @@ describe.skipIf(!process.env.DATABASE_URL)("müşteri paneli servisleri", () => 
     expect(w.find((x) => x.id === "asn")?.done).toBe(true);
     expect(w.find((x) => x.id === "content")?.done).toBe(false);
     await db().registrationTask.updateMany({ where: { tenantId: A }, data: { status: "TAMAM" } });
-    expect((await registrationState(A)).salesLocked).toBe(false);
+    // "Tamam" ama resmî değer şirket kaydında yok → müşteriye "Sürüyor", satış kilitli kalır
+    const gap = await registrationState(A);
+    expect(gap.salesLocked).toBe(true);
+    expect(gap.tasks.find((x) => x.step === "UST_ID")?.status).toBe("SURUYOR");
+    await db().tenant.update({ where: { id: A }, data: FILLED });
+    const ok = await registrationState(A);
+    expect(ok.salesLocked).toBe(false);
+    expect(ok.tasks.find((x) => x.step === "UST_ID")).toMatchObject({
+      status: "TAMAM",
+      value: "DE123456789",
+    });
   });
 
   it("ekip daveti ve çıkarma", async () => {

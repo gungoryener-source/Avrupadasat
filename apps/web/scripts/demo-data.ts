@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
  *   DATABASE_URL=postgresql://…/avrupadasat_demo npx tsx scripts/demo-data.ts
  * Canlıya çıkmaz (NODE_ENV=production'da çalışmaz). Kişiler ve firmalar kurgusaldır.
  */
+import type { Prisma } from "@avrupadasat/db";
 import { encryptField } from "@avrupadasat/db/crypto";
 import { currentPeriod } from "./demo-period";
 import { draftInvoice, issueInvoice } from "../src/server/billing";
@@ -19,6 +20,7 @@ import {
   syncOrders,
 } from "../src/server/orders";
 import { DEMO_ACCOUNTS } from "../src/server/demo-accounts";
+import { syncSystemTasks } from "../src/server/system-tasks";
 import { hashPassword } from "../src/server/password";
 import { advanceStage, createAsn, importCatalog, receiveShipment } from "../src/server/shipments";
 
@@ -98,10 +100,99 @@ async function resetCredentials() {
   console.info("Demo giriş bilgileri ortam değerlerine eşitlendi");
 }
 
+/**
+ * Demo verisi sürüm yükseltmesi (Faz 2): kayıt adımları "Tamam" olan demo firmaların resmî
+ * değerlerini doldurur, şirket türü ve yetkilileri ekler, sistem görevlerini oluşturur.
+ * Yalnız BOŞ alanlara yazar; tekrar çalışması zararsızdır. Değerler açıkça kurgusaldır
+ * (gerçek bir firmaya ait numara değildir).
+ */
+const DEMO_COMPANY: Record<
+  string,
+  {
+    legalName: string;
+    companyForm: "UG" | "GMBH";
+    businessAddress?: string;
+    representatives?: { name: string; role: string }[];
+    steps: Partial<{
+      TICARET_SICILI: { registerNumber: string; registerCourt: string; registeredAt: string };
+      VERGI_NO: string;
+      UST_ID: string;
+      EORI: string;
+      LUCID: string;
+    }>;
+  }
+> = {
+  "yildiz-tekstil": {
+    legalName: "Yıldız Tekstil GmbH (Demo)",
+    companyForm: "GMBH",
+    businessAddress: "Musterstraße 1, 10115 Berlin (Demo-Adresse)",
+    representatives: [{ name: "Zeynep Demir", role: "Geschäftsführerin" }],
+    steps: {
+      TICARET_SICILI: {
+        registerNumber: "HRB 000001",
+        registerCourt: "Amtsgericht Charlottenburg (Demo)",
+        registeredAt: "2026-10-15",
+      },
+      VERGI_NO: "00/000/00001",
+      UST_ID: "DE000000001",
+      EORI: "DE0000000000001",
+      LUCID: "DE0000000000001",
+    },
+  },
+  "koza-ipek": {
+    legalName: "Koza İpek UG (haftungsbeschränkt) (Demo)",
+    companyForm: "UG",
+    representatives: [{ name: "Demo Yetkili", role: "Geschäftsführer" }],
+    steps: {
+      TICARET_SICILI: {
+        registerNumber: "HRB 000002",
+        registerCourt: "Amtsgericht Charlottenburg (Demo)",
+        registeredAt: "2026-11-10",
+      },
+    },
+  },
+  "ege-kozmetik": { legalName: "Ege Kozmetik GmbH i.G. (Demo)", companyForm: "GMBH", steps: {} },
+};
+
+async function upgradeDemo() {
+  for (const [slug, d] of Object.entries(DEMO_COMPANY)) {
+    const t = await db().tenant.findUnique({
+      where: { slug },
+      include: { registration: { select: { step: true, status: true } } },
+    });
+    if (!t) continue;
+    const done = new Set(t.registration.filter((r) => r.status === "TAMAM").map((r) => r.step));
+    const data: Prisma.TenantUpdateInput = {};
+    if (!t.legalName) data.legalName = d.legalName;
+    if (!t.companyForm) data.companyForm = d.companyForm;
+    if (!t.businessAddress && d.businessAddress) data.businessAddress = d.businessAddress;
+    const reps = Array.isArray(t.representatives) ? t.representatives : [];
+    if (reps.length === 0 && d.representatives) data.representatives = d.representatives;
+    const st = d.steps;
+    if (done.has("TICARET_SICILI") && st.TICARET_SICILI) {
+      if (!t.registerNumber) data.registerNumber = st.TICARET_SICILI.registerNumber;
+      if (!t.registerCourt) data.registerCourt = st.TICARET_SICILI.registerCourt;
+      if (!t.registeredAt)
+        data.registeredAt = new Date(`${st.TICARET_SICILI.registeredAt}T00:00:00Z`);
+    }
+    if (done.has("VERGI_NO") && st.VERGI_NO && !t.taxNumberEnc)
+      data.taxNumberEnc = encryptField(st.VERGI_NO);
+    if (done.has("UST_ID") && st.UST_ID && !t.vatId) data.vatId = st.UST_ID;
+    if (done.has("EORI") && st.EORI && !t.eoriNumber) data.eoriNumber = st.EORI;
+    if (done.has("LUCID") && st.LUCID && !t.lucidNumber) data.lucidNumber = st.LUCID;
+    if (Object.keys(data).length) {
+      await db().tenant.update({ where: { id: t.id }, data });
+      console.info(`Demo yükseltme: ${slug} → ${Object.keys(data).join(", ")}`);
+    }
+    await syncSystemTasks(t.id);
+  }
+}
+
 async function main() {
   if (process.env.DEMO_RESET_CREDENTIALS === "1") await resetCredentials();
   if (await db().tenant.findUnique({ where: { slug: "yildiz-tekstil" } })) {
-    console.info("Demo verisi zaten yüklü, atlanıyor");
+    console.info("Demo verisi zaten yüklü; yalnız sürüm yükseltmesi");
+    await upgradeDemo();
     return;
   }
   const admin = await user(DEMO.admin, "Elif Kaya", "ADMIN", DEMO.adminSecret);
@@ -301,6 +392,7 @@ async function main() {
       actorUserId: admin.id,
     });
   }
+  await upgradeDemo();
   console.info(
     `Demo hazır: ${orders.length} sipariş (${n} kargolandı), 2 sevkiyat, ${ids.length} talep`,
   );

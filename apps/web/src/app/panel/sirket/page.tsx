@@ -1,6 +1,7 @@
 import { fmtDate } from "@/components/AppShell";
 import { STEP_LABEL, STEP_STATUS } from "@/server/labels";
-import { registrationState, waitingList } from "@/server/panel";
+import { registrationState } from "@/server/panel";
+import { syncSystemTasks } from "@/server/system-tasks";
 import { pendingRegistrations } from "@avrupadasat/core/eu-party";
 import { can } from "@avrupadasat/core/roles";
 import { getEuParty } from "@/server/eu-party";
@@ -14,7 +15,7 @@ export default async function CompanyPage() {
   const s = await requireClient();
   const [reg, waiting, party] = await Promise.all([
     registrationState(s.actor.tenantId),
-    waitingList(s.actor.tenantId),
+    syncSystemTasks(s.actor.tenantId),
     getEuParty(s.actor.tenantId),
   ]);
   const pending = party ? pendingRegistrations(party) : [];
@@ -34,6 +35,7 @@ export default async function CompanyPage() {
                     {STEP_STATUS[t.status]}
                   </span>
                 </b>
+                {t.value && <span className="mono">{t.value}</span>}
                 <span>
                   {t.note ?? ""} {t.status !== "BEKLIYOR" && `· ${fmtDate(t.updatedAt)}`}
                 </span>

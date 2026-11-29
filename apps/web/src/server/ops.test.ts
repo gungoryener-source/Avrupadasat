@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { draftInvoice, issueInvoice, markPaid, snapshotStorage, usageFor } from "./billing";
+import { encryptField } from "@avrupadasat/db";
 import { db } from "./db";
 import { mockAdapter } from "./marketplace";
 import {
@@ -60,6 +61,12 @@ describe.skipIf(!process.env.DATABASE_URL)("operasyon: sipariş, iade, fatura", 
   it("satış kilidi: vergi numarası gelmeden kanal bağlanamaz", async () => {
     expect(await connectChannel(T, "AMAZON", actor)).toMatchObject({ ok: false });
     await db().registrationTask.updateMany({ where: { tenantId: T }, data: { status: "TAMAM" } });
+    // Adım "Tamam" ama numaralar şirket kaydında yok: kilit sürer
+    expect(await connectChannel(T, "AMAZON", actor)).toMatchObject({ ok: false });
+    await db().tenant.update({
+      where: { id: T },
+      data: { vatId: "DE123456789", taxNumberEnc: encryptField("1234567890"), eoriNumber: "DE1" },
+    });
     expect(await connectChannel(T, "AMAZON", actor)).toEqual({ ok: true });
   });
 

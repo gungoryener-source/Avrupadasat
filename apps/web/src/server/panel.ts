@@ -1,13 +1,25 @@
 import { forTenant } from "@avrupadasat/db";
+import { effectiveStepStatus, getCompany, stepValueText } from "./company";
 import { db } from "./db";
 import { missingDocs } from "./documents";
 
 /** Satış ve ödeme adımlarının açılması için gereken kayıtlar */
 export const SALES_UNLOCK_STEPS = ["VERGI_NO", "UST_ID"] as const;
 
+/**
+ * Kayıt adımları — müşteri görünümü. Durum şirket kaydıyla birlikte hesaplanır: değeri girilmemiş
+ * "Tamam" adım "Sürüyor" sayılır (satış kilidi de buna göre). `value`: adımın resmî değeri.
+ */
 export async function registrationState(tenantId: string) {
   const t = forTenant(db(), tenantId);
-  const tasks = await t.registrationTask.findMany({ orderBy: { step: "asc" } });
+  const [raw, c] = await Promise.all([
+    t.registrationTask.findMany({ orderBy: { step: "asc" } }),
+    getCompany(tenantId),
+  ]);
+  const tasks = raw.map((x) => {
+    const status = effectiveStepStatus(c, x.step, x.status);
+    return { ...x, status, value: status === "TAMAM" ? stepValueText(c, x.step) : null };
+  });
   const pendingUnlock = tasks.filter(
     (x) => (SALES_UNLOCK_STEPS as readonly string[]).includes(x.step) && x.status !== "TAMAM",
   );

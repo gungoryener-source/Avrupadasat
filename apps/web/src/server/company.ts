@@ -4,6 +4,13 @@
  * Vergi takvimi bilgilendirme amaçlıdır; beyanları vergi danışmanı iş ortağı verir.
  */
 import { z } from "zod";
+import {
+  COMPANY_FIELD_LABEL,
+  missingStepValues,
+  normalizeCompanyField,
+  type CompanyField,
+  type RegistrationStepKey,
+} from "@avrupadasat/core/registration";
 import { can, canAccessTenant, type Actor } from "@avrupadasat/core/roles";
 import {
   decryptField,
@@ -22,6 +29,21 @@ export const COMPANY_FORM_LABEL = {
   GMBH: "GmbH",
   NONE: "Türk şirketi (Almanya'da şube/şirket yok)",
 } as const;
+
+/** Tablolar için kısa ad */
+export const COMPANY_FORM_SHORT = {
+  UG: "UG",
+  GMBH: "GmbH",
+  NONE: "Türk şirketi",
+} as const;
+
+/** Yetkili rol önerileri (serbest metin de kabul edilir) */
+export const REPRESENTATIVE_ROLES = [
+  "Geschäftsführer",
+  "Prokurist",
+  "Gesellschafter",
+  "Gesellschafter-Geschäftsführer",
+] as const;
 
 export type Representative = { name: string; role: string };
 
@@ -42,6 +64,8 @@ export async function getCompany(tenantId: string, opts: { revealTax?: boolean }
     registerCourt: t.registerCourt,
     businessAddress: t.businessAddress,
     vatId: t.vatId,
+    eoriNumber: t.eoriNumber,
+    lucidNumber: t.lucidNumber,
     taxNumber,
     registeredAt: t.registeredAt,
     status: t.status,
@@ -51,7 +75,97 @@ export async function getCompany(tenantId: string, opts: { revealTax?: boolean }
   };
 }
 
-const VAT_RE = /^DE\d{9}$/;
+/** Resmî numara alanı: boş bırakılabilir; doluysa kayıt adımıyla aynı kural (core/registration) */
+const officialField = (f: CompanyField) =>
+  z
+    .string()
+    .trim()
+    .transform((v, ctx) => {
+      if (v === "") return "";
+      const r = normalizeCompanyField(f, v);
+      if (!r.ok) {
+        ctx.addIssue({ code: "custom", message: r.error });
+        return z.NEVER;
+      }
+      return r.value;
+    })
+    .optional();
+
+/** Kayıt adımlarının ürettiği değerler (ekip formu varsayılanları; vergi no yalnız maskeli ipucu) */
+export function stepValues(c: Awaited<ReturnType<typeof getCompany>>) {
+  return {
+    registerNumber: c.registerNumber ?? "",
+    registerCourt: c.registerCourt ?? "",
+    registeredAt: c.registeredAt ? c.registeredAt.toISOString().slice(0, 10) : "",
+    taxNumber: "",
+    vatId: c.vatId ?? "",
+    eoriNumber: c.eoriNumber ?? "",
+    lucidNumber: c.lucidNumber ?? "",
+  };
+}
+
+/** "Tamam" görünen ama şirket kaydında değeri olmayan adımlar (tutarsızlık uyarısı) */
+export function stepGaps(
+  c: Awaited<ReturnType<typeof getCompany>>,
+  steps: { step: RegistrationStepKey; status: string }[],
+) {
+  const values = {
+    registerNumber: c.registerNumber,
+    registerCourt: c.registerCourt,
+    registeredAt: c.registeredAt,
+    taxNumber: c.taxNumber,
+    vatId: c.vatId,
+    eoriNumber: c.eoriNumber,
+    lucidNumber: c.lucidNumber,
+  };
+  const out = new Map<RegistrationStepKey, string[]>();
+  for (const s of steps)
+    if (s.status === "TAMAM") {
+      const miss = missingStepValues(s.step, values);
+      if (miss.length)
+        out.set(
+          s.step,
+          miss.map((f) => COMPANY_FIELD_LABEL[f]),
+        );
+    }
+  return out;
+}
+
+/** Adımın müşteriye gösterilecek resmî değeri (ör. "DE123456789"); vergi no maskeli */
+export function stepValueText(
+  c: Awaited<ReturnType<typeof getCompany>>,
+  step: RegistrationStepKey,
+): string | null {
+  switch (step) {
+    case "TICARET_SICILI":
+      return c.registerNumber
+        ? `${c.registerNumber}${c.registerCourt ? ` · ${c.registerCourt}` : ""}`
+        : null;
+    case "VERGI_NO":
+      return c.taxNumber;
+    case "UST_ID":
+      return c.vatId;
+    case "EORI":
+      return c.eoriNumber;
+    case "LUCID":
+      return c.lucidNumber;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Müşteriye gösterilecek durum: "Tamam" ama değeri şirket kaydında yoksa "Sürüyor" gösterilir —
+ * böylece "Tamamlandı" ile "Henüz girilmedi" aynı anda görünmez.
+ */
+export function effectiveStepStatus<S extends string>(
+  c: Awaited<ReturnType<typeof getCompany>>,
+  step: RegistrationStepKey,
+  status: S,
+): S | "SURUYOR" {
+  if (status !== "TAMAM") return status;
+  return stepGaps(c, [{ step, status }]).has(step) ? "SURUYOR" : status;
+}
 
 const companyInput = z.object({
   legalName: z.string().trim().max(200).optional(),
@@ -59,13 +173,10 @@ const companyInput = z.object({
   registerNumber: z.string().trim().max(40).optional(),
   registerCourt: z.string().trim().max(80).optional(),
   businessAddress: z.string().trim().max(300).optional(),
-  vatId: z
-    .string()
-    .trim()
-    .transform((v) => v.replace(/\s/g, "").toUpperCase())
-    .refine((v) => v === "" || VAT_RE.test(v), "USt-IdNr. biçimi: DE + 9 rakam")
-    .optional(),
+  vatId: officialField("vatId"),
   taxNumber: z.string().trim().max(30).optional(),
+  eoriNumber: officialField("eoriNumber"),
+  lucidNumber: officialField("lucidNumber"),
   registeredAt: z.union([z.literal(""), z.coerce.date()]).optional(),
   status: z.enum(["ONBOARDING", "ACTIVE", "PAUSED", "CLOSED"]).optional(),
   representatives: z
@@ -97,6 +208,8 @@ export async function updateCompany(
     "registerCourt",
     "businessAddress",
     "vatId",
+    "eoriNumber",
+    "lucidNumber",
   ] as const)
     if (d[k] !== undefined) data[k] = d[k] || null;
   if (d.companyForm) data.companyForm = d.companyForm;

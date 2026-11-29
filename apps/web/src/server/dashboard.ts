@@ -2,10 +2,12 @@
  * Müşteri Genel Bakış verileri. Tamamı veritabanından hesaplanır; örnek/uydurma değer yoktur.
  * Trendler: son N gün ile ondan önceki N gün karşılaştırılır (iptal siparişler hariç).
  */
+import { shipmentProgress } from "@avrupadasat/core/shipment-stages";
 import { forTenant } from "@avrupadasat/db";
 import { decryptField } from "@avrupadasat/db/crypto";
 import { db } from "./db";
 import { listNotifications } from "./notifications";
+import { systemTaskHref } from "./system-tasks";
 
 const DAY = 86_400_000;
 export const CHANNELS = ["AMAZON", "EBAY", "WEBSHOP", "MANUAL"] as const;
@@ -213,15 +215,7 @@ export async function orderDetail(tenantId: string, id: string) {
   };
 }
 
-export const TRACK_STEPS = [
-  { key: "TR_CIKIS", label: "Türkiye çıkış" },
-  { key: "AB_GIRIS", label: "Transit (AB girişi)" },
-  { key: "GUMRUK", label: "Gümrük" },
-  { key: "DEPO_KABUL", label: "DE depo kabul" },
-  { key: "STOK", label: "Stoğa girdi" },
-] as const;
-
-/** Aktif sevkiyatlar (en yakın varış önce) ve aşama tarihleri */
+/** Aktif sevkiyatlar (en yakın varış önce) ve aşama tarihleri — ilerleme kuralı core/shipment-stages */
 export async function activeShipments(tenantId: string, take = 3) {
   const t = forTenant(db(), tenantId);
   const list = await t.shipment.findMany({
@@ -233,22 +227,12 @@ export async function activeShipments(tenantId: string, take = 3) {
       lines: { select: { quantity: true } },
     },
   });
-  const order = ["FABRIKA", "TR_CIKIS", "AB_GIRIS", "GUMRUK", "DEPO_KABUL"];
   return list.map((s) => {
-    const reached = order.indexOf(s.stage); // FABRIKA = 0 → henüz Türkiye çıkışı yok
     const at = (k: string) => s.events.filter((e) => e.stage === k).at(-1)?.at ?? null;
-    const steps = TRACK_STEPS.map((step, i) => {
-      const stageIndex = i + 1; // TR_CIKIS = 1 …
-      const done = step.key === "STOK" ? !!s.receivedAt : reached >= stageIndex;
-      return {
-        ...step,
-        done,
-        current: false,
-        at: step.key === "STOK" ? s.receivedAt : at(step.key),
-      };
-    });
-    const firstOpen = steps.findIndex((x) => !x.done);
-    if (firstOpen >= 0) steps[firstOpen]!.current = true;
+    const steps = shipmentProgress(s.stage, !!s.receivedAt).map((x) => ({
+      ...x,
+      at: x.key === "STOK" ? s.receivedAt : at(x.key),
+    }));
     return {
       id: s.id,
       reference: s.reference,
@@ -285,9 +269,16 @@ export async function activityFeed(
   const [tasks, filings, tickets, notes] = await Promise.all([
     t.task.findMany({
       where: { customerVisible: true, status: { not: "COMPLETED" } },
-      select: { id: true, title: true, dueAt: true, customerAction: true, createdAt: true },
+      select: {
+        id: true,
+        title: true,
+        dueAt: true,
+        customerAction: true,
+        createdAt: true,
+        systemKey: true,
+      },
       orderBy: [{ customerAction: "desc" }, { dueAt: { sort: "asc", nulls: "last" } }],
-      take: 8,
+      take: 12,
     }),
     t.taxFiling.findMany({
       where: { status: { not: "COMPLETED" }, dueAt: { lte: new Date(now.getTime() + 45 * DAY) } },
@@ -311,7 +302,8 @@ export async function activityFeed(
         detail: x.dueAt ? "Sizden bekleniyor · son tarih" : "Sizden bekleniyor",
         code: x.dueAt ? "due" : undefined,
         at: x.dueAt ?? x.createdAt,
-        href: "/panel/gorevler",
+        // Sistem görevi doğrudan ilgili ekrana götürür (ör. belge yükleme)
+        href: systemTaskHref(x.systemKey) ?? "/panel/gorevler",
         urgent: !!x.dueAt && x.dueAt.getTime() < now.getTime() + 2 * DAY,
       })),
     ...filings.map((f) => ({

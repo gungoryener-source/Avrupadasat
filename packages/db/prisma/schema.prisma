@@ -98,6 +98,11 @@ model Tenant {
   businessAddress String?
   /// USt-IdNr. faturada görünen kamuya açık bir numaradır; şifrelenmez
   vatId           String?
+  /// EORI gümrük numarası (kayıt adımı EORI tamamlanırken girilir)
+  eoriNumber      String?
+  /// LUCID ambalaj kayıt numarası (kayıt adımı LUCID tamamlanırken girilir)
+  lucidNumber     String?
+  /// Ticaret siciline tescil tarihi
   registeredAt    DateTime?
   /// [{ name, role }]
   representatives Json         @default("[]")
@@ -899,6 +904,8 @@ model Task {
   internalNote    String?
   documentId      String?
   remindedAt      DateTime?
+  /// Sistem görevi anahtarı (ör. "ready:catalog"): veriden açılır/kapanır, elle silinmez
+  systemKey       String?
   createdById     String
   completedAt     DateTime?
   createdAt       DateTime   @default(now())
@@ -907,6 +914,7 @@ model Task {
   attachments Document[]
   tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, systemKey])
   @@index([tenantId, status, dueAt])
   @@index([assigneeId, status])
 }

@@ -1,42 +1,40 @@
 import type { AsnLine, Document, Shipment, ShipmentEvent } from "@avrupadasat/db";
-import { shipmentStages } from "@avrupadasat/core/events";
+import { shipmentProgress, stageName } from "@avrupadasat/core/shipment-stages";
 import { fmtDate } from "@/components/AppShell";
 import { DOC_KIND_LABEL, missingDocs } from "@/server/documents";
 import { signDownload } from "@/server/files";
-import { STAGE_LABEL } from "@/server/labels";
 import { trackingUrl } from "@/server/tracking";
 
 type Full = Shipment & { events: ShipmentEvent[]; lines: AsnLine[]; documents: Document[] };
 
 /** Müşteri ve ekip panelinde ortak sevkiyat görünümü */
 export function ShipmentDetail({ s, userId }: { s: Full; userId: string }) {
-  const reached = new Set(s.events.map((e) => e.stage));
-  const current = shipmentStages.indexOf(s.stage);
+  const steps = shipmentProgress(s.stage, !!s.receivedAt);
   const miss = missingDocs(s.documents.map((d) => d.kind));
   return (
     <div className="g2">
       <div className="card">
         <h2 style={{ marginTop: 0, fontSize: 19 }}>Takip</h2>
         <ol className="timeline">
-          {shipmentStages.map((st, i) => {
-            const ev = [...s.events].reverse().find((e) => e.stage === st);
-            const state =
-              i < current || reached.has(st)
-                ? i <= current
-                  ? "done"
-                  : ""
-                : i === current
-                  ? "done"
-                  : "";
+          {steps.map((st) => {
+            const ev =
+              st.key === "STOK" ? null : [...s.events].reverse().find((e) => e.stage === st.key);
+            const when = st.key === "STOK" ? s.receivedAt : ev?.at;
             return (
-              <li key={st} className={state}>
-                <b>{STAGE_LABEL[st]}</b>
+              <li
+                key={st.key}
+                className={st.done ? "done" : st.current ? "current" : ""}
+                aria-current={st.current ? "step" : undefined}
+              >
+                <b>{stageName(st.key)}</b>
                 <span className="muted" style={{ fontSize: 13 }}>
-                  {ev
-                    ? `${fmtDate(ev.at, true)}${ev.note ? ` · ${ev.note}` : ""}`
-                    : i > current
-                      ? "Bekleniyor"
-                      : "—"}
+                  {when
+                    ? `${fmtDate(when, true)}${ev?.note ? ` · ${ev.note}` : ""}${st.current ? " · şu an" : ""}`
+                    : st.current
+                      ? "Şu an"
+                      : st.done
+                        ? "—"
+                        : "Bekleniyor"}
                 </span>
               </li>
             );

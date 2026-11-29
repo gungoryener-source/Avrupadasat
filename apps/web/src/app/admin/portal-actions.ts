@@ -259,6 +259,8 @@ export async function updateCompanyAction(_: FormState, fd: FormData): Promise<F
     registerCourt: str(fd, "registerCourt"),
     businessAddress: str(fd, "businessAddress"),
     vatId: str(fd, "vatId"),
+    eoriNumber: str(fd, "eoriNumber"),
+    lucidNumber: str(fd, "lucidNumber"),
     registeredAt: str(fd, "registeredAt"),
     representatives: reps,
   };

@@ -1,3 +1,4 @@
+import { stageName } from "@avrupadasat/core/shipment-stages";
 import Link from "next/link";
 import { Suspense } from "react";
 import { can } from "@avrupadasat/core/roles";
@@ -37,7 +38,8 @@ import {
   type FeedItem,
 } from "@/server/dashboard";
 import { db } from "@/server/db";
-import { waitingList, registrationState } from "@/server/panel";
+import { registrationState } from "@/server/panel";
+import { syncSystemTasks } from "@/server/system-tasks";
 import { requireClient } from "@/server/session";
 import { getT } from "@/i18n/server";
 import { INTL_LOCALE, type DictKey, type Locale, type T } from "@/i18n/dict";
@@ -78,7 +80,8 @@ export default async function PanelHome({ searchParams }: { searchParams: Promis
       where: { id: tenantId },
       select: { status: true },
     }),
-    waitingList(tenantId),
+    // Satışa hazırlık = sistem görevleri (Görevlerim ve "Sizden beklenenler" ile aynı kayıtlar)
+    syncSystemTasks(tenantId),
     registrationState(tenantId),
     tdb.order.count({ where: { status: { in: ["NEW", "ALLOCATED", "PACKED"] } } }),
     tdb.shipment.count({ where: { receivedAt: null, stage: { not: "FABRIKA" } } }),
@@ -622,7 +625,7 @@ async function OrderPanel({ tenantId, sp, id, now, t, f }: Ctx & { id: string })
 
 /* ---------------- Sevkiyat takibi ---------------- */
 
-async function Shipments({ tenantId, sp, t, f }: Ctx) {
+async function Shipments({ tenantId, sp, t, f, locale }: Ctx) {
   const list = await safe(activeShipments(tenantId, 3));
   if (!list) return <WidgetError title={t("ship.title")} retryHref={qs(sp, {})} w={werr(t)} />;
   {
@@ -653,7 +656,7 @@ async function Shipments({ tenantId, sp, t, f }: Ctx) {
               </span>
             </div>
             <Timeline
-              steps={main.steps.map((x) => ({ ...x, label: t(`ship.step.${x.key}` as DictKey) }))}
+              steps={main.steps.map((x) => ({ ...x, label: stageName(x.key, locale) }))}
               label={t("ship.steps", { ref: main.reference })}
               words={{
                 now: t("ship.now"),
@@ -681,7 +684,7 @@ async function Shipments({ tenantId, sp, t, f }: Ctx) {
                       <Link href={`/panel/sevkiyatlar/${r.id}`} className="mono">
                         {r.reference}
                       </Link>
-                      <span>{cur ? t(`ship.step.${cur.key}` as DictKey) : t("ship.done")}</span>
+                      <span>{cur ? stageName(cur.key, locale) : t("ship.done")}</span>
                     </li>
                   );
                 })}
