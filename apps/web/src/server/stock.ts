@@ -2,6 +2,7 @@
  * Depo ve stok derinliği: hareket geçmişi, elle düzeltme, raf konumu, ürün görseli,
  * yoldaki (gelen) ve ayrılmış (giden) miktarlar. Her değişiklik StockMovement + denetim kaydı bırakır.
  */
+import { normalizeProduct, type ProductValues } from "@avrupadasat/core/product";
 import { z } from "zod";
 import { can, canAccessTenant, type Actor } from "@avrupadasat/core/roles";
 import { forTenant } from "@avrupadasat/db";
@@ -237,4 +238,37 @@ export async function readProductImage(tenantId: string, id: string) {
   const item = await forTenant(db(), tenantId).stockItem.findFirst({ where: { id } });
   if (!item?.imageKey || !item.imageType) return null;
   return { data: await getObject(item.imageKey), type: item.imageType };
+}
+
+/**
+ * Ürün kartını günceller (GTİP, menşe, ağırlık, ölçü, maliyet, fiyat, GPSR, kategori).
+ * Müşteri kendi firmasında (catalog.write), ekip atanmış/tüm firmalarda (stock.write).
+ */
+export async function updateProduct(
+  actor: Actor,
+  tenantId: string,
+  id: string,
+  input: ProductValues,
+): Promise<R & { fieldErrors?: Record<string, string> }> {
+  const allowed = actor.tenantId
+    ? actor.tenantId === tenantId && can(actor.role, "catalog.write")
+    : can(actor.role, "stock.write") && canAccessTenant(actor, tenantId);
+  if (!allowed) return { ok: false, error: "Yetki yok" };
+  const p = normalizeProduct(input);
+  if (Object.keys(p.errors).length)
+    return { ok: false, error: "Alanları kontrol edin", fieldErrors: p.errors };
+  const t = forTenant(db(), tenantId);
+  const item = await t.stockItem.findFirst({ where: { id }, select: { id: true, sku: true } });
+  if (!item) return { ok: false, error: "Ürün bulunamadı" };
+  await t.stockItem.update({ where: { id: item.id }, data: p.data });
+  await audit({
+    actorUserId: actor.userId,
+    tenantId,
+    action: "stock.imported",
+    entity: "StockItem",
+    entityId: item.id,
+    // Değerler (maliyet gibi) loglanmaz; yalnız alan adları
+    meta: { product: Object.keys(p.data) },
+  });
+  return { ok: true };
 }

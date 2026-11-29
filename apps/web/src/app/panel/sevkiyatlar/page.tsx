@@ -3,7 +3,7 @@ import { forTenant } from "@avrupadasat/db";
 import { fmtDate } from "@/components/AppShell";
 import { PageHeader, Tabs } from "@/components/panel/ui";
 import { db } from "@/server/db";
-import { missingDocs } from "@/server/documents";
+import { DOC_KIND_LABEL, missingDocs } from "@/server/documents";
 import { STAGE_LABEL } from "@/server/labels";
 import { requireClient } from "@/server/session";
 import { AsnForm } from "../forms";
@@ -12,14 +12,22 @@ export const metadata = { title: "Sevkiyatlar" };
 
 export default async function ShipmentsPage() {
   const s = await requireClient("shipment.read");
-  const rows = await forTenant(db(), s.actor.tenantId).shipment.findMany({
-    orderBy: { createdAt: "desc" },
-    include: {
-      documents: { where: { internal: false }, select: { kind: true } },
-      _count: { select: { lines: true } },
-    },
-    take: 200,
-  });
+  const t = forTenant(db(), s.actor.tenantId);
+  const [rows, products] = await Promise.all([
+    t.shipment.findMany({
+      orderBy: { createdAt: "desc" },
+      include: {
+        documents: { where: { internal: false }, select: { kind: true } },
+        _count: { select: { lines: true } },
+      },
+      take: 200,
+    }),
+    t.stockItem.findMany({
+      select: { sku: true, name: true },
+      orderBy: { sku: "asc" },
+      take: 2000,
+    }),
+  ]);
   return (
     <>
       <PageHeader
@@ -63,7 +71,14 @@ export default async function ShipmentsPage() {
                 <td>{r._count.lines}</td>
                 <td>
                   {miss.length ? (
-                    <span className="tag red">{miss.length} eksik</span>
+                    // Tıklayınca hangi belgelerin eksik olduğu ve yükleme alanı açılır
+                    <Link
+                      href={`/panel/sevkiyatlar/${r.id}#belgeler`}
+                      className="tag red"
+                      title={miss.map((k) => DOC_KIND_LABEL[k]).join(", ")}
+                    >
+                      {miss.length} eksik
+                    </Link>
                   ) : (
                     <span className="tag ok">Tamam</span>
                   )}
@@ -82,7 +97,7 @@ export default async function ShipmentsPage() {
         </tbody>
       </table>
       <div id="yeni">
-        <AsnForm />
+        <AsnForm products={products} />
       </div>
     </>
   );

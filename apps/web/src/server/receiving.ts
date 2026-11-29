@@ -4,7 +4,7 @@
  * cihaz aynı sevkiyatı okutabilir, sayfa yenilense de sayım kaybolmaz. Stoğa işleme yalnız
  * "Mal kabulü tamamla" ile (receiveShipment) yapılır.
  */
-import { can, canAccessTenant, type Actor } from "@avrupadasat/core/roles";
+import { can, canAccessTenant, isExternal, type Actor } from "@avrupadasat/core/roles";
 import { isLabelCode, normalizeScan, parseShelfScan } from "./barcode";
 import { db } from "./db";
 import { receiveShipment } from "./shipments";
@@ -26,6 +26,7 @@ export interface CountLine {
 
 export interface ReceivingState {
   shipmentId: string;
+  tenantId: string;
   reference: string;
   tenantName: string;
   received: boolean;
@@ -67,11 +68,20 @@ export async function receivingState(
   });
   const items = await db().stockItem.findMany({
     where: { tenantId: sh.tenantId, sku: { in: lines.map((l) => l.sku) } },
-    select: { id: true, sku: true, name: true, labelCode: true, ean: true, imageKey: true, location: true },
+    select: {
+      id: true,
+      sku: true,
+      name: true,
+      labelCode: true,
+      ean: true,
+      imageKey: true,
+      location: true,
+    },
   });
   const bySku = new Map(items.map((i) => [i.sku, i]));
   return {
     shipmentId: sh.id,
+    tenantId: sh.tenantId,
     reference: sh.reference,
     tenantName: sh.tenant.name,
     received: !!sh.receivedAt,
@@ -214,6 +224,12 @@ export async function completeCounted(
   const diff = lines.some((l) => l.countedQty !== l.quantity || l.countedDamaged > 0);
   if (diff && !acceptDiff)
     return { ok: false, error: "Bildirilen ile sayılan arasında fark var; farkları onaylayın" };
+  const loc = await assignReceiveLocations(
+    actor,
+    sh.tenantId,
+    lines.filter((l) => l.countedQty - l.countedDamaged > 0).map((l) => l.sku),
+  );
+  if (!loc.ok) return { ok: false, error: loc.error };
   await receiveShipment(
     sh.tenantId,
     sh.id,
@@ -234,8 +250,9 @@ export async function putaway(
   location: string,
 ): Promise<PutawayOutcome> {
   const code = normalizeScan(rawProduct).slice(0, 64);
-  const scope =
-    actor.role === "PARTNER" ? { tenantId: { in: [...(actor.partnerTenantIds ?? [])] } } : {};
+  const scope = isExternal(actor.role)
+    ? { tenantId: { in: [...(actor.partnerTenantIds ?? [])] } }
+    : {};
   if (actor.tenantId) return { ok: false, error: "Yetki yok" };
   const where = isLabelCode(code)
     ? { labelCode: code }
@@ -244,7 +261,13 @@ export async function putaway(
       : { sku: { equals: rawProduct.trim(), mode: "insensitive" as const } };
   const items = await db().stockItem.findMany({
     where: { ...scope, ...where },
-    select: { sku: true, name: true, tenantId: true, location: true, tenant: { select: { name: true } } },
+    select: {
+      sku: true,
+      name: true,
+      tenantId: true,
+      location: true,
+      tenant: { select: { name: true } },
+    },
     take: 2,
   });
   if (items.length === 0) return { ok: false, error: `${code}: ürün bulunamadı` };
@@ -252,7 +275,9 @@ export async function putaway(
     return { ok: false, error: "Birden fazla ürün eşleşti; ürünün depo etiketini okutun" };
   const i = items[0]!;
   if (!staffCan(actor, "stock.write", i.tenantId)) return { ok: false, error: "Yetki yok" };
-  const r = await setLocation(actor, i.tenantId, i.sku, location);
+  // Raf etiketi okutulduysa (RAF…) konum çözülür; yazılan kod olduğu gibi kullanılır
+  const loc = parseShelfScan(location) ?? location;
+  const r = await setLocation(actor, i.tenantId, i.sku, loc);
   if (!r.ok) return { ok: false, error: r.error ?? "Kaydedilemedi" };
   return {
     ok: true,
@@ -260,6 +285,36 @@ export async function putaway(
     name: i.name,
     tenantName: i.tenant.name,
     from: i.location,
-    to: location.trim().toUpperCase(),
+    to: loc.trim().toUpperCase(),
   };
+}
+
+/**
+ * Mal kabulde raf ataması zorunlu: kabul edilen (sayılan > 0) her ürünün rafı olmalı.
+ * `provided`: formda/okutmada girilen raflar (SKU → konum). Kayıtlı raf varsa o geçerli.
+ * Döner: rafsız SKU'lar (boşsa tamam). Girilen raflar ürün kartına yazılır.
+ */
+export async function assignReceiveLocations(
+  actor: Actor,
+  tenantId: string,
+  skus: string[],
+  provided: Record<string, string> = {},
+): Promise<{ ok: true } | { ok: false; error: string; missing: string[] }> {
+  const items = await db().stockItem.findMany({
+    where: { tenantId, sku: { in: skus } },
+    select: { sku: true, location: true },
+  });
+  const current = new Map(items.map((i) => [i.sku, i.location]));
+  for (const sku of skus) {
+    const loc = (provided[sku] ?? "").trim();
+    if (!loc) continue;
+    const r = await setLocation(actor, tenantId, sku, parseShelfScan(loc) ?? loc);
+    if (!r.ok)
+      return { ok: false, error: `${sku}: ${r.error ?? "raf kaydedilemedi"}`, missing: [] };
+    current.set(sku, loc);
+  }
+  const missing = skus.filter((s) => !current.get(s));
+  return missing.length
+    ? { ok: false, error: `Raf ataması zorunlu: ${missing.join(", ")}`, missing }
+    : { ok: true };
 }

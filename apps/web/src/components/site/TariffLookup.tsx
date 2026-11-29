@@ -1,4 +1,5 @@
 "use client";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { track } from "@/components/consent";
 import { A2M_HOME, TARIC_HOME, a2mUrl, taricUrl } from "@/content/tariff";
@@ -18,8 +19,14 @@ const fmtDate = (iso: string | null) =>
  * Tarife numarasıyla Türkiye → Almanya ithalat sorgusu. Sonuçlar sitemizdeki TARIC verisinden
  * (Avrupa Komisyonu, aylık) gelir; tam ayrıntı için resmî sayfalara bağlantı verilir.
  */
-export function TariffLookup() {
-  const [value, setValue] = useState("");
+/** ?gtip= ile gelen kodu önceden doldurur (ürün kartından "Ayrıntılı sorgu") */
+export function TariffLookupFromQuery() {
+  const code = (useSearchParams().get("gtip") ?? "").replace(/[^\d ]/g, "").slice(0, 20);
+  return <TariffLookup key={code} initialCode={code} />;
+}
+
+export function TariffLookup({ initialCode = "" }: { initialCode?: string }) {
+  const [value, setValue] = useState(initialCode);
   const [busy, setBusy] = useState(false);
   const [data, setData] = useState<TaricLookup | null>(null);
 

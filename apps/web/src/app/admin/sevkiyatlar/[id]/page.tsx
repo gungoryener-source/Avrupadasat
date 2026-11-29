@@ -9,15 +9,17 @@ import { STAGE_LABEL } from "@/server/labels";
 import { requireStaff } from "@/server/session";
 import { KNOWN_CARRIERS } from "@/server/tracking";
 import { advanceStageAction, receiveAction, transportAction } from "../../ops-actions";
+import { DOC_KIND_LABEL, missingDocs } from "@/server/documents";
+import { formatCents } from "@avrupadasat/core/product";
 
 export default async function AdminShipment({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ sonuc?: string; hata?: string }>;
+  searchParams: Promise<{ sonuc?: string; hata?: string; uyari?: string }>;
 }) {
-  const { sonuc, hata } = await searchParams;
+  const { sonuc, hata, uyari } = await searchParams;
   const s = await requireStaff("shipment.read");
   const { id } = await params;
   const sh = await db().shipment.findUnique({
@@ -32,6 +34,15 @@ export default async function AdminShipment({
   if (!sh) notFound();
   if (!canAccessTenant(s.actor, sh.tenantId)) redirect("/admin?hata=yetki");
   const write = can(s.actor.role, "shipment.write");
+  const locs = new Map(
+    (
+      await db().stockItem.findMany({
+        where: { tenantId: sh.tenantId, sku: { in: sh.lines.map((l) => l.sku) } },
+        select: { sku: true, location: true },
+      })
+    ).map((i) => [i.sku, i.location]),
+  );
+  const missNow = missingDocs(sh.documents.filter((d) => !d.internal).map((d) => d.kind));
   return (
     <>
       <p>
@@ -40,6 +51,13 @@ export default async function AdminShipment({
       <h1>
         {sh.tenant.name} · {sh.reference}
       </h1>
+      {write && !sh.receivedAt && sh.lines.length > 0 && (
+        <p>
+          <Link className="btn" href={`/admin/sevkiyatlar/${sh.id}/kabul`}>
+            Okutarak mal kabul
+          </Link>
+        </p>
+      )}
       {sonuc === "tasima" && (
         <p className="alert-ok" role="status">
           Taşıma bilgileri kaydedildi.
@@ -91,6 +109,31 @@ export default async function AdminShipment({
               />
             </div>
           </div>
+          <div className="form-row">
+            <div className="field">
+              <label htmlFor="t-cmr">CMR no</label>
+              <input id="t-cmr" name="cmrNo" defaultValue={sh.cmrNo ?? ""} maxLength={40} />
+            </div>
+            <div className="field">
+              <label htmlFor="t-mrn">Gümrük beyannamesi no (MRN)</label>
+              <input
+                id="t-mrn"
+                name="customsRef"
+                defaultValue={sh.customsRef ?? ""}
+                maxLength={40}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="t-cost">Nakliye maliyeti (€)</label>
+              <input
+                id="t-cost"
+                name="freightCost"
+                inputMode="decimal"
+                defaultValue={formatCents(sh.freightCostCents)}
+                placeholder="0,00"
+              />
+            </div>
+          </div>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>
             DHL, DPD, GLS, UPS, Hermes ve FedEx için müşteriye taşıyıcı sitesinde takip bağlantısı
             gösterilir. Durum otomatik çekilmez; aşamaları aşağıdan güncelleyin.
@@ -102,8 +145,17 @@ export default async function AdminShipment({
       )}
       {write && !sh.receivedAt && (
         <div className="g2" style={{ marginTop: 18 }}>
-          <form action={advanceStageAction} className="card form">
+          <form action={advanceStageAction} className="card form" id="asama">
             <h2 style={{ margin: 0, fontSize: 19 }}>Aşamayı güncelle</h2>
+            {missNow.length > 0 && (
+              <div className={uyari === "belge" ? "alert-err" : "alert-warn"} role="alert">
+                Eksik belge: {missNow.map((k) => DOC_KIND_LABEL[k]).join(", ")}. Sonraki aşamaya
+                geçmek için aşağıdaki kutuyu işaretleyin.
+                <label className="chk" style={{ display: "block", marginTop: 6 }}>
+                  <input type="checkbox" name="force" /> Eksik belgelere rağmen devam et
+                </label>
+              </div>
+            )}
             <input type="hidden" name="tenantId" value={sh.tenantId} />
             <input type="hidden" name="shipmentId" value={sh.id} />
             <div className="field">
@@ -139,6 +191,7 @@ export default async function AdminShipment({
                   <th>Bildirilen</th>
                   <th>Sayılan</th>
                   <th>Hasarlı</th>
+                  <th>Raf</th>
                 </tr>
               </thead>
               <tbody>
@@ -166,10 +219,24 @@ export default async function AdminShipment({
                         aria-label={`${l.sku} hasarlı`}
                       />
                     </td>
+                    <td>
+                      <input
+                        name={`l:${l.sku}`}
+                        defaultValue={locs.get(l.sku) ?? ""}
+                        placeholder="A-01-02"
+                        style={{ width: 110 }}
+                        aria-label={`${l.sku} raf`}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+              Raf ataması zorunlu. Okutarak sayım için{" "}
+              <Link href={`/admin/sevkiyatlar/${sh.id}/kabul`}>okutarak mal kabul</Link> ekranını
+              kullanın.
+            </p>
             <Submit>Mal kabulü tamamla (stoğa işle)</Submit>
           </form>
         </div>

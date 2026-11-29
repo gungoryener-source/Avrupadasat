@@ -10,7 +10,9 @@ import { db } from "@/server/db";
 import { notifyDocumentUploaded, uploadDocument } from "@/server/documents";
 import { markRead, notifyStaff } from "@/server/notifications";
 import { clientIp, requireClient } from "@/server/session";
-import { setProductImage } from "@/server/stock";
+import { setProductImage, updateProduct } from "@/server/stock";
+import { PRODUCT_FORM_KEYS } from "@/components/panel/ProductCardForm";
+import type { ProductValues } from "@avrupadasat/core/product";
 import { customerMarkDone } from "@/server/tasks";
 import { createTicket, replyTicket } from "@/server/tickets";
 
@@ -183,6 +185,17 @@ export async function lowStockAction(fd: FormData) {
     data: { lowStockAt: n },
   });
   revalidatePath("/panel/stok", "layout");
+}
+
+/** Ürün kartı (GTİP, menşe, ağırlık, ölçü, fiyat, GPSR, kategori) */
+export async function productCardAction(_: FormState, fd: FormData): Promise<FormState> {
+  const s = await requireClient("catalog.write");
+  const input: ProductValues = {};
+  for (const k of PRODUCT_FORM_KEYS) if (fd.has(k)) input[k] = String(fd.get(k) ?? "");
+  const r = await updateProduct(s.actor, s.actor.tenantId, String(fd.get("id") ?? ""), input);
+  if (!r.ok) return { error: r.error, fieldErrors: r.fieldErrors };
+  revalidatePath("/panel/stok", "layout");
+  return { ok: "Ürün kartı kaydedildi." };
 }
 
 export async function productImageAction(_: FormState, fd: FormData): Promise<FormState> {

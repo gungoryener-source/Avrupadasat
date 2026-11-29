@@ -72,7 +72,10 @@ export function shelfBarcode(location: string): string {
  */
 export function parseShelfScan(raw: string): string | null {
   // eslint-disable-next-line no-control-regex
-  const s = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim().toUpperCase();
+  const s = raw
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .trim()
+    .toUpperCase();
   if (!s.startsWith(SHELF_PREFIX)) return null;
   const loc = s.slice(SHELF_PREFIX.length).replace(/\*/g, "-").trim();
   return LOCATION_RE.test(loc) ? loc : null;

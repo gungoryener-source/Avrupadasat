@@ -1,5 +1,6 @@
 import type { AsnLine, Document, Shipment, ShipmentEvent } from "@avrupadasat/db";
 import { shipmentProgress, stageName } from "@avrupadasat/core/shipment-stages";
+import { formatCents } from "@avrupadasat/core/product";
 import { fmtDate } from "@/components/AppShell";
 import { DOC_KIND_LABEL, missingDocs } from "@/server/documents";
 import { signDownload } from "@/server/files";
@@ -8,7 +9,16 @@ import { trackingUrl } from "@/server/tracking";
 type Full = Shipment & { events: ShipmentEvent[]; lines: AsnLine[]; documents: Document[] };
 
 /** Müşteri ve ekip panelinde ortak sevkiyat görünümü */
-export function ShipmentDetail({ s, userId }: { s: Full; userId: string }) {
+export function ShipmentDetail({
+  s,
+  userId,
+  uploadHref,
+}: {
+  s: Full;
+  userId: string;
+  /** Müşteri panelinde: eksik belge türü için yükleme bağlantısı */
+  uploadHref?: (kind: string) => string;
+}) {
   const steps = shipmentProgress(s.stage, !!s.receivedAt);
   const miss = missingDocs(s.documents.map((d) => d.kind));
   return (
@@ -45,6 +55,21 @@ export function ShipmentDetail({ s, userId }: { s: Full; userId: string }) {
           {s.carrier && `· ${s.carrier}`}{" "}
           {s.expectedAt && `· tahmini varış ${fmtDate(s.expectedAt)}`}
         </p>
+        {(s.cmrNo || s.customsRef || s.freightCostCents != null) && (
+          <p className="muted" style={{ fontSize: 13 }}>
+            {s.cmrNo && (
+              <>
+                CMR <span className="mono">{s.cmrNo}</span>{" "}
+              </>
+            )}
+            {s.customsRef && (
+              <>
+                · Beyanname <span className="mono">{s.customsRef}</span>{" "}
+              </>
+            )}
+            {s.freightCostCents != null && <>· Nakliye {formatCents(s.freightCostCents)} €</>}
+          </p>
+        )}
         {s.trackingNo && (
           <p style={{ fontSize: 13.5, marginBottom: 0 }}>
             Takip no <span className="mono">{s.trackingNo}</span>
@@ -63,10 +88,25 @@ export function ShipmentDetail({ s, userId }: { s: Full; userId: string }) {
           </p>
         )}
       </div>
-      <div className="card">
+      <div className="card" id="belgeler" style={{ scrollMarginTop: 80 }}>
         <h2 style={{ marginTop: 0, fontSize: 19 }}>Belgeler</h2>
         {miss.length > 0 && (
-          <p className="alert-err">Eksik: {miss.map((k) => DOC_KIND_LABEL[k]).join(", ")}</p>
+          <div className="alert-err">
+            <b>Eksik belgeler</b>
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+              {miss.map((k) => (
+                <li key={k}>
+                  {DOC_KIND_LABEL[k]}
+                  {uploadHref && (
+                    <>
+                      {" · "}
+                      <a href={uploadHref(k)}>Yükle</a>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         <table className="tbl">
           <tbody>
