@@ -10,6 +10,7 @@ import { requireStaff } from "@/server/session";
 import { KNOWN_CARRIERS } from "@/server/tracking";
 import { advanceStageAction, receiveAction, transportAction } from "../../ops-actions";
 import { DOC_KIND_LABEL, missingDocs } from "@/server/documents";
+import { lotRequired } from "@avrupadasat/core/lots";
 import { formatCents } from "@avrupadasat/core/product";
 
 export default async function AdminShipment({
@@ -38,9 +39,9 @@ export default async function AdminShipment({
     (
       await db().stockItem.findMany({
         where: { tenantId: sh.tenantId, sku: { in: sh.lines.map((l) => l.sku) } },
-        select: { sku: true, location: true },
+        select: { sku: true, location: true, category: true },
       })
-    ).map((i) => [i.sku, i.location]),
+    ).map((i) => [i.sku, i]),
   );
   const missNow = missingDocs(sh.documents.filter((d) => !d.internal).map((d) => d.kind));
   return (
@@ -192,6 +193,8 @@ export default async function AdminShipment({
                   <th>Sayılan</th>
                   <th>Hasarlı</th>
                   <th>Raf</th>
+                  <th>Parti no</th>
+                  <th>SKT</th>
                 </tr>
               </thead>
               <tbody>
@@ -222,10 +225,29 @@ export default async function AdminShipment({
                     <td>
                       <input
                         name={`l:${l.sku}`}
-                        defaultValue={locs.get(l.sku) ?? ""}
+                        defaultValue={locs.get(l.sku)?.location ?? ""}
                         placeholder="A-01-02"
                         style={{ width: 110 }}
                         aria-label={`${l.sku} raf`}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        name={`n:${l.sku}`}
+                        defaultValue={l.lotNo ?? ""}
+                        maxLength={40}
+                        style={{ width: 110 }}
+                        aria-label={`${l.sku} parti no`}
+                        required={lotRequired(locs.get(l.sku)?.category)}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        name={`e:${l.sku}`}
+                        type="date"
+                        defaultValue={l.expiresAt?.toISOString().slice(0, 10) ?? ""}
+                        aria-label={`${l.sku} SKT`}
+                        required={lotRequired(locs.get(l.sku)?.category)}
                       />
                     </td>
                   </tr>
@@ -233,9 +255,9 @@ export default async function AdminShipment({
               </tbody>
             </table>
             <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-              Raf ataması zorunlu. Okutarak sayım için{" "}
-              <Link href={`/admin/sevkiyatlar/${sh.id}/kabul`}>okutarak mal kabul</Link> ekranını
-              kullanın.
+              Raf ataması zorunlu; gıda ve kozmetikte parti no ve SKT de zorunlu. Okutarak sayım
+              için <Link href={`/admin/sevkiyatlar/${sh.id}/kabul`}>okutarak mal kabul</Link>{" "}
+              ekranını kullanın.
             </p>
             <Submit>Mal kabulü tamamla (stoğa işle)</Submit>
           </form>

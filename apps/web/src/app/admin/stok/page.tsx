@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Prisma } from "@avrupadasat/db";
-import { Thumb } from "@/components/panel/StockViews";
+import { expirySoonLimit, fefoSort } from "@avrupadasat/core/lots";
+import { LotSummary, Thumb } from "@/components/panel/StockViews";
 import { Badge, EmptyState, PageHeader, Pager, Toolbar, pageNum, sp } from "@/components/panel/ui";
 import { IconBox } from "@/components/site/Icons";
 import { tenantOptions, tenantScope } from "@/server/admin-data";
@@ -43,7 +44,20 @@ export default async function AdminStock({
             WHERE "lowStockAt" IS NOT NULL AND quantity - reserved <= "lowStockAt"`
         ).map((r) => r.id)
       : null;
-  const finalWhere = lowIds ? { AND: [where, { id: { in: lowIds } }] } : where;
+  // SKT: yaklaşan (core/lots EXPIRY_SOON_DAYS) veya geçmiş partisi olan ürünler
+  const soonLimit = expirySoonLimit();
+  const expLots =
+    q.durum === "skt"
+      ? await db().stockLot.findMany({
+          where: { quantity: { gt: 0 }, expiresAt: { lte: soonLimit } },
+          select: { tenantId: true, sku: true },
+        })
+      : null;
+  const finalWhere = lowIds
+    ? { AND: [where, { id: { in: lowIds } }] }
+    : expLots
+      ? { AND: [where, { OR: expLots.map((l) => ({ tenantId: l.tenantId, sku: l.sku })) }] }
+      : where;
   const [items, total] = await Promise.all([
     db().stockItem.findMany({
       where: finalWhere,
@@ -54,15 +68,30 @@ export default async function AdminStock({
     db().stockItem.count({ where: finalWhere }),
   ]);
   const name = Object.fromEntries(tenants.map((t) => [t.value, t.label]));
+  const pageLots = items.length
+    ? await db().stockLot.findMany({
+        where: {
+          quantity: { gt: 0 },
+          OR: items.map((i) => ({ tenantId: i.tenantId, sku: i.sku })),
+        },
+      })
+    : [];
+  const lotsOf = (tenantId: string, sku: string) =>
+    fefoSort(pageLots.filter((l) => l.tenantId === tenantId && l.sku === sku));
   return (
     <>
       <PageHeader
         title="Depo ve stok"
         desc="Tüm firmaların ürünleri. Düzeltme, raf ve görsel işlemleri firma detayındaki Depo sekmesindedir."
         actions={
-          <Link className="btn btn-p btn-sm" href="/admin/okut">
-            Barkod okut
-          </Link>
+          <>
+            <Link className="btn btn-o btn-sm" href="/admin/stok/sayim">
+              Envanter sayımı
+            </Link>
+            <Link className="btn btn-p btn-sm" href="/admin/okut">
+              Barkod okut
+            </Link>
+          </>
         }
       />
       <Toolbar
@@ -74,7 +103,10 @@ export default async function AdminStock({
             name: "durum",
             label: "Durum",
             value: q.durum,
-            options: [{ value: "dusuk", label: "Düşük stok" }],
+            options: [
+              { value: "dusuk", label: "Düşük stok" },
+              { value: "skt", label: "SKT yaklaşan veya geçmiş" },
+            ],
           },
           {
             name: "raf",
@@ -96,9 +128,11 @@ export default async function AdminStock({
                 <th>Ürün</th>
                 <th>Firma</th>
                 <th>Raf</th>
+                <th>Parti / SKT</th>
                 <th className="num">Depoda</th>
                 <th className="num">Ayrılmış</th>
                 <th className="num">Kullanılabilir</th>
+                <th className="num">Eşik</th>
                 <th>
                   <span className="sr-only">Etiket</span>
                 </th>
@@ -130,6 +164,9 @@ export default async function AdminStock({
                     <td data-l="Raf" className="mono">
                       {i.location ?? <span className="muted">—</span>}
                     </td>
+                    <td data-l="Parti / SKT">
+                      <LotSummary lots={lotsOf(i.tenantId, i.sku)} />
+                    </td>
                     <td data-l="Depoda" className="num">
                       {i.quantity}
                     </td>
@@ -138,6 +175,9 @@ export default async function AdminStock({
                     </td>
                     <td data-l="Kullanılabilir" className="num">
                       <b>{avail}</b> {low && <Badge tone="amber">Düşük</Badge>}
+                    </td>
+                    <td data-l="Düşük stok eşiği" className="num">
+                      {i.lowStockAt ?? <span className="muted">—</span>}
                     </td>
                     <td>
                       <a

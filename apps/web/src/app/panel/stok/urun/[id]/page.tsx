@@ -5,13 +5,14 @@ import { forTenant } from "@avrupadasat/db";
 import { fmtDate } from "@/components/AppShell";
 import { ActionForm } from "@/components/panel/ActionForm";
 import { LabelCard } from "@/components/panel/LabelCard";
-import { MovementTable } from "@/components/panel/StockViews";
+import { LotTable, MovementTable } from "@/components/panel/StockViews";
+import { lotRequired } from "@avrupadasat/core/lots";
 import { Badge, Card, PageHeader, pageNum } from "@/components/panel/ui";
 import { Submit } from "@/components/Submit";
 import { db } from "@/server/db";
 import { STAGE_LABEL } from "@/server/labels";
 import { requireClient } from "@/server/session";
-import { incomingBySku, listMovements } from "@/server/stock";
+import { incomingBySku, listMovements, lotsBySku } from "@/server/stock";
 import { ProductCardForm } from "@/components/panel/ProductCardForm";
 import { lookupTariff } from "@/server/taric";
 import { lowStockAction, productCardAction, productImageAction } from "../../../portal-actions";
@@ -31,7 +32,7 @@ export default async function ProductPage({
   // Kiracı kapsamlı sorgu: başka firmanın ürün kimliği burada bulunamaz
   const item = await t.stockItem.findFirst({ where: { id } });
   if (!item) notFound();
-  const [mv, incoming, inbound, tariff] = await Promise.all([
+  const [mv, incoming, inbound, tariff, lots] = await Promise.all([
     listMovements(s.actor.tenantId, {
       sku: item.sku,
       page: pageNum((await searchParams).sayfa),
@@ -44,6 +45,7 @@ export default async function ProductPage({
     }),
     // Kayıtlı GTİP ile gümrük özeti (yerel TARIC verisi)
     item.hsCode ? lookupTariff(item.hsCode) : Promise.resolve(null),
+    lotsBySku(s.actor.tenantId).then((m) => m.get(item.sku) ?? []),
   ]);
   const write = can(s.actor.role, "catalog.write");
   const available = item.quantity - item.reserved;
@@ -83,6 +85,15 @@ export default async function ProductPage({
               <div className="st-v">{available}</div>
             </div>
           </div>
+          <Card title="Partiler ve son kullanma tarihi">
+            <LotTable lots={lots} />
+            {lotRequired(item.category) && (
+              <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
+                Bu kategoride parti no ve son kullanma tarihi zorunludur. Siparişler önce
+                SKT&apos;si en yakın partiden gönderilir; SKT&apos;si geçmiş parti gönderilmez.
+              </p>
+            )}
+          </Card>
           <Card title="Ürün kartı">
             {write ? (
               <ProductCardForm item={item} action={productCardAction} />

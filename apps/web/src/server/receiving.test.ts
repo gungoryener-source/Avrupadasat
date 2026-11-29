@@ -39,6 +39,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
     });
     afterAll(async () => {
+      await db().stockLot.deleteMany({ where: { tenantId: { in: [T, O] } } });
       await db().stockMovement.deleteMany({ where: { tenantId: { in: [T, O] } } });
       await db().auditLog.deleteMany({ where: { tenantId: { in: [T, O] } } });
       await db().outboxEvent.deleteMany({ where: { tenantId: { in: [T, O] } } });

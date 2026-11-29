@@ -6,6 +6,7 @@ import { Card, PageHeader, Tabs } from "@/components/panel/ui";
 import { tenantScope } from "@/server/admin-data";
 import { db } from "@/server/db";
 import { requireStaff } from "@/server/session";
+import { listStocktakes } from "@/server/stocktake";
 
 export const metadata = { title: "Barkod okut" };
 
@@ -42,6 +43,8 @@ export default async function AdminScan({
           },
         })
       : [];
+  const openTakes =
+    mode === "sayim" ? (await listStocktakes(s.actor)).filter((t) => t.status === "OPEN") : [];
   return (
     <>
       <PageHeader
@@ -93,12 +96,32 @@ export default async function AdminScan({
         ) : (
           <p className="alert-warn">Raf değişikliği için stok yazma yetkisi gerekir.</p>
         ))}
-      {(mode === "sayim" || mode === "toplama") && (
+      {mode === "sayim" && (
+        <Card title="Açık sayımlar">
+          {openTakes.length === 0 ? (
+            <p className="muted" style={{ margin: 0 }}>
+              Açık sayım yok. <Link href="/admin/stok/sayim">Yeni sayım başlatın</Link>.
+            </p>
+          ) : (
+            <ul className="ls">
+              {openTakes.map((t) => (
+                <li key={t.id}>
+                  <div className="ls-main">
+                    <Link href={`/admin/stok/sayim/${t.id}`}>{t.tenantName}</Link>
+                    <small>
+                      {t.scope ? `Raf ${t.scope}…` : "Tüm stok"} · {t.counted}/{t.lines} satır
+                    </small>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+      {mode === "toplama" && (
         <Card>
           <p className="muted" style={{ margin: 0 }}>
-            {mode === "sayim"
-              ? "Okutarak stok sayımı, parti ve son kullanma tarihi takibiyle birlikte (Faz 4b) bu sekmeye eklenecek."
-              : "Okutarak toplama, toplama listesi ve FEFO ile birlikte (Faz 4c) bu sekmeye eklenecek."}
+            Okutarak toplama, toplama listesiyle birlikte (Faz 4c) bu sekmeye eklenecek.
           </p>
         </Card>
       )}

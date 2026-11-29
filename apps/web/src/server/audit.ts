@@ -44,6 +44,9 @@ export type AuditAction =
   | "subscription.changed"
   | "staff.invited"
   | "stock.adjusted"
+  | "stocktake.opened"
+  | "stocktake.completed"
+  | "stocktake.canceled"
   | "labels.printed";
 
 export interface AuditInput {

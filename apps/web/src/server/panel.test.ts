@@ -45,12 +45,28 @@ describe("CSV", () => {
   });
   it("ASN satırları: başlıksız ve başlıklı, tekrarlar toplanır, hatalar raporlanır", () => {
     expect(parseAsnLines("H-1;10\nH-1;5\nH-2;3").lines).toEqual([
-      { sku: "H-1", quantity: 15 },
-      { sku: "H-2", quantity: 3 },
+      { sku: "H-1", quantity: 15, lotNo: null, expiresAt: null },
+      { sku: "H-2", quantity: 3, lotNo: null, expiresAt: null },
     ]);
     const r = parseAsnLines("sku;adet\nX;abc\nY;2");
-    expect(r.lines).toEqual([{ sku: "Y", quantity: 2 }]);
+    expect(r.lines).toEqual([{ sku: "Y", quantity: 2, lotNo: null, expiresAt: null }]);
     expect(r.errors).toHaveLength(1);
+  });
+  it("ASN satırları: parti ve SKT; aynı üründe farklı parti reddedilir", () => {
+    const r = parseAsnLines("K-1;10;l-77;31.12.2027\nK-1;5;L-77;31.12.2027\nK-2;3;;06/2027");
+    expect(r.errors).toEqual([]);
+    expect(r.lines[0]).toEqual({
+      sku: "K-1",
+      quantity: 15,
+      lotNo: "L-77",
+      expiresAt: new Date(Date.UTC(2027, 11, 31)),
+    });
+    expect(r.lines[1]!.expiresAt).toEqual(new Date(Date.UTC(2027, 5, 30)));
+    const bad = parseAsnLines(
+      "sku;adet;parti;skt\nK-1;1;A;01.01.2027\nK-1;1;B;01.01.2027\nK-3;1;;32.01.2027",
+    );
+    expect(bad.errors).toHaveLength(2);
+    expect(bad.errors[0]).toMatch(/tek parti/);
   });
 });
 

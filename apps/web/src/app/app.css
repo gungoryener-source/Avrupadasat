@@ -3859,9 +3859,17 @@
 }
 .app2 .asn-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 110px auto;
+  grid-template-columns: minmax(0, 1fr) 90px 120px 150px auto;
   gap: 8px;
   align-items: center;
+}
+@media (max-width: 760px) {
+  .app2 .asn-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .app2 .asn-row select {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Okutarak mal kabul */

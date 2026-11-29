@@ -5,6 +5,7 @@ import {
   scanReceiveAction,
   setLineCountAction,
   setLineLocationAction,
+  setLineLotAction,
   type ConsoleResult,
 } from "@/app/admin/receiving-actions";
 import type { ReceivingState } from "@/server/receiving";
@@ -13,6 +14,7 @@ import type { ReceivingState } from "@/server/receiving";
  * Okutarak mal kabul: el tipi okuyucu klavye gibi yazar ve Enter gönderir.
  * Her okutma sevkiyat satırına sayılır (sunucuda taslak; sayfa yenilense de kaybolmaz).
  * Raf: satırdaki alana raf etiketi (RAF…) okutulur veya yazılır. Tamamlarken raf zorunlu.
+ * Parti/SKT: ASN'de bildirildiyse dolu gelir; gıda/kozmetikte zorunlu (boşsa sarı).
  */
 export function ReceiveConsole({ initial }: { initial: ReceivingState }) {
   const [state, setState] = useState(initial);
@@ -143,6 +145,7 @@ export function ReceiveConsole({ initial }: { initial: ReceivingState }) {
                 <th>Sayılan</th>
                 <th>Hasarlı</th>
                 <th>Raf</th>
+                <th>Parti / SKT</th>
               </tr>
             </thead>
             <tbody>
@@ -215,6 +218,51 @@ export function ReceiveConsole({ initial }: { initial: ReceivingState }) {
                           if (v && v !== l.location)
                             start(async () =>
                               apply(await setLineLocationAction(state.shipmentId, l.sku, v)),
+                            );
+                        }}
+                      />
+                    </td>
+                    <td data-l="Parti / SKT">
+                      <input
+                        key={`n${l.lotNo ?? ""}`}
+                        defaultValue={l.lotNo ?? ""}
+                        placeholder="Parti no"
+                        maxLength={40}
+                        aria-label={`${l.sku} parti no`}
+                        style={{ width: 110 }}
+                        className={
+                          l.lotRequired && !l.lotNo && l.counted > l.damaged ? "rc-need" : ""
+                        }
+                        onBlur={(e) => {
+                          const v = e.target.value.trim();
+                          if (v !== (l.lotNo ?? ""))
+                            start(async () =>
+                              apply(
+                                await setLineLotAction(
+                                  state.shipmentId,
+                                  l.id,
+                                  v,
+                                  l.expiresAt ?? "",
+                                ),
+                              ),
+                            );
+                        }}
+                      />{" "}
+                      <input
+                        key={`e${l.expiresAt ?? ""}`}
+                        type="date"
+                        defaultValue={l.expiresAt ?? ""}
+                        aria-label={`${l.sku} SKT`}
+                        className={
+                          l.lotRequired && !l.expiresAt && l.counted > l.damaged ? "rc-need" : ""
+                        }
+                        onBlur={(e) => {
+                          const v = e.target.value;
+                          if (v !== (l.expiresAt ?? ""))
+                            start(async () =>
+                              apply(
+                                await setLineLotAction(state.shipmentId, l.id, l.lotNo ?? "", v),
+                              ),
                             );
                         }}
                       />

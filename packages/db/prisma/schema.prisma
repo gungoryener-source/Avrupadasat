@@ -144,6 +144,7 @@ model Tenant {
   tickets      Ticket[]
   tasks        Task[]
   taxFilings   TaxFiling[]
+  stocktakes   Stocktake[]
 }
 
 model User {
@@ -508,16 +509,19 @@ model ShipmentEvent {
 
 /// ASN (gelen sevkiyat bildirimi) satırı
 model AsnLine {
-  id             String @id @default(cuid())
+  id             String    @id @default(cuid())
   tenantId       String
   shipmentId     String
   sku            String
   quantity       Int
   receivedQty    Int?
-  damagedQty     Int    @default(0)
+  damagedQty     Int       @default(0)
   /// Okutarak sayım taslağı (mal kabul tamamlanana kadar; birden çok cihazdan artırılabilir)
-  countedQty     Int    @default(0)
-  countedDamaged Int    @default(0)
+  countedQty     Int       @default(0)
+  countedDamaged Int       @default(0)
+  /// Parti no ve SKT (ASN'de bildirilir, mal kabulde düzeltilebilir; gıda/kozmetikte zorunlu)
+  lotNo          String?
+  expiresAt      DateTime? @db.Date
 
   shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
 
@@ -609,6 +613,70 @@ model Document {
   @@index([taskId])
 }
 
+/// Parti (lot) bazında stok dağılımı. Toplamı StockItem.quantity'ye eşittir (server/lots tek yazar).
+model StockLot {
+  id        String    @id @default(cuid())
+  tenantId  String
+  sku       String
+  /// Parti no (yoksa null: partisiz stok)
+  lotNo     String?
+  expiresAt DateTime? @db.Date
+  location  String?
+  quantity  Int       @default(0)
+  /// Kaynak (ör. sevkiyat kimliği)
+  refId     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([tenantId, sku])
+  @@index([tenantId, expiresAt])
+}
+
+enum StocktakeStatus {
+  OPEN
+  DONE
+  CANCELED
+}
+
+/// Envanter sayımı: açılışta partilerin anlık görüntüsü alınır; tamamlanınca fark stoğa işlenir
+model Stocktake {
+  id            String          @id @default(cuid())
+  tenantId      String
+  /// Raf öneki (ör. "A-01"); boşsa firmanın tüm stoğu
+  scope         String?
+  status        StocktakeStatus @default(OPEN)
+  note          String?
+  createdById   String
+  completedById String?
+  createdAt     DateTime        @default(now())
+  completedAt   DateTime?
+
+  lines  StocktakeLine[]
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+}
+
+model StocktakeLine {
+  id          String    @id @default(cuid())
+  tenantId    String
+  stocktakeId String
+  sku         String
+  /// Sayım açılırken var olan parti (sayımda bulunan yeni ürün için null)
+  lotId       String?
+  lotNo       String?
+  expiresAt   DateTime? @db.Date
+  location    String?
+  expected    Int
+  /// null: henüz sayılmadı
+  counted     Int?
+
+  stocktake Stocktake @relation(fields: [stocktakeId], references: [id], onDelete: Cascade)
+
+  @@index([stocktakeId])
+  @@index([tenantId])
+}
+
 model StockMovement {
   id          String   @id @default(cuid())
   tenantId    String
@@ -619,6 +687,8 @@ model StockMovement {
   refId       String?
   /// Açıklama (ör. hasarlı adet, düzeltme nedeni, raf değişikliği)
   note        String?
+  /// İlgili parti (varsa)
+  lotNo       String?
   actorUserId String?
   createdAt   DateTime @default(now())
 
@@ -706,6 +776,8 @@ model OrderLine {
   sku            String
   quantity       Int
   priceCents     Int     @default(0)
+  /// Kargolamada FEFO ile düşülen partiler: [{ lotId, lotNo, expiresAt, qty }] (izlenebilirlik, iade)
+  lots           Json?
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 

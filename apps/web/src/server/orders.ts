@@ -12,6 +12,7 @@ import {
   type ExternalOrder,
   type MarketplaceAdapter,
 } from "./marketplace";
+import { addToLots, lotNote, takeFromLots, type LotRef } from "./lots";
 import { emit } from "./outbox";
 import { registrationState } from "./panel";
 
@@ -360,6 +361,9 @@ export async function shipOrder(
         where: { tenantId_sku: { tenantId, sku: l.sku } },
         data: { quantity: { decrement: l.quantity }, reserved: { decrement: l.quantity } },
       });
+      // FEFO: önce SKT'si en yakın parti; düşülen partiler satıra yazılır (izlenebilirlik, iade)
+      const { taken, expiredUsed } = await takeFromLots(tx, tenantId, l.sku, l.quantity);
+      await tx.orderLine.update({ where: { id: l.id }, data: { lots: taken } });
       await tx.stockMovement.create({
         data: {
           tenantId,
@@ -368,6 +372,14 @@ export async function shipOrder(
           reason: "ORDER",
           refId: o.id,
           actorUserId,
+          lotNo: taken.length === 1 ? taken[0]!.lotNo : null,
+          note:
+            [
+              lotNote(taken),
+              expiredUsed ? `UYARI: ${expiredUsed} adet SKT'si geçmiş partiden` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || null,
         },
       });
     }
@@ -554,6 +566,18 @@ export async function registerReturn(
   return { ok: true, id: r.id };
 }
 
+/** Siparişte bu ürün için düşülen ilk parti (iade girişinde aynı partiye dönmek için) */
+async function shippedLot(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  orderId: string,
+  sku: string,
+): Promise<LotRef | null> {
+  const line = await tx.orderLine.findFirst({ where: { tenantId, orderId, sku } });
+  const lots = Array.isArray(line?.lots) ? (line.lots as unknown as LotRef[]) : [];
+  return lots[0] ?? null;
+}
+
 /** İade işleme: satılabilir → stoğa döner; yeniden paketlenecek → stoğa döner + not; hasarlı → hareket kaydı */
 export async function processReturn(
   tenantId: string,
@@ -566,10 +590,19 @@ export async function processReturn(
   if (!r) return { ok: false, reason: "İade bulunamadı" };
   if (r.status === "PROCESSED") return { ok: false, reason: "İade zaten işlendi" };
   await db().$transaction(async (tx) => {
+    let returnLot: LotRef | null = null;
     if (condition !== "DAMAGED") {
-      await tx.stockItem.update({
+      const item = await tx.stockItem.update({
         where: { tenantId_sku: { tenantId, sku: r.sku } },
         data: { quantity: { increment: r.quantity } },
+      });
+      // Sipariş biliniyorsa iade, gönderildiği partiye (ilk FEFO partisi) geri döner
+      returnLot = r.orderId ? await shippedLot(tx, tenantId, r.orderId, r.sku) : null;
+      await addToLots(tx, tenantId, r.sku, r.quantity, {
+        lotNo: returnLot?.lotNo ?? null,
+        expiresAt: returnLot?.expiresAt ? new Date(returnLot.expiresAt) : null,
+        location: item.location,
+        refId: r.id,
       });
     }
     await tx.stockMovement.create({
@@ -579,6 +612,7 @@ export async function processReturn(
         delta: condition === "DAMAGED" ? 0 : r.quantity,
         reason: condition === "DAMAGED" ? "DAMAGE" : "RETURN",
         refId: r.id,
+        lotNo: returnLot?.lotNo ?? null,
         note:
           condition === "DAMAGED"
             ? `${r.quantity} adet hasarlı iade, stoğa eklenmedi`
