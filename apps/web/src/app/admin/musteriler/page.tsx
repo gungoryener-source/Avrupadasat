@@ -1,3 +1,4 @@
+import { COMPANY_FORM_LABEL, COMPANY_FORM_SHORT } from "@/server/company";
 import Link from "next/link";
 import type { Prisma, TenantStatus } from "@avrupadasat/db";
 import { fmtDate } from "@/components/AppShell";
@@ -42,6 +43,11 @@ export default async function TenantsPage({
       : q.paket && q.paket in PACKAGE_LABEL
         ? { packageCode: q.paket as keyof typeof PACKAGE_LABEL }
         : {}),
+    ...(q.tur === "yok"
+      ? { companyForm: null }
+      : q.tur && q.tur in COMPANY_FORM_LABEL
+        ? { companyForm: q.tur as keyof typeof COMPANY_FORM_LABEL }
+        : {}),
     ...(q.q
       ? {
           OR: [
@@ -71,7 +77,7 @@ export default async function TenantsPage({
     }),
     db().tenant.count({ where }),
   ]);
-  const params = { q: q.q, durum: q.durum, paket: q.paket, sirala: q.sirala };
+  const params = { q: q.q, durum: q.durum, paket: q.paket, tur: q.tur, sirala: q.sirala };
   return (
     <>
       <PageHeader title="Müşteriler" desc={`${total} firma`} />
@@ -95,6 +101,15 @@ export default async function TenantsPage({
               { value: "yok", label: "Paket yok" },
             ],
           },
+          {
+            name: "tur",
+            label: "Şirket türü",
+            value: q.tur,
+            options: [
+              ...Object.entries(COMPANY_FORM_SHORT).map(([value, label]) => ({ value, label })),
+              { value: "yok", label: "Girilmemiş" },
+            ],
+          },
         ]}
       />
       {total === 0 ? (
@@ -103,7 +118,7 @@ export default async function TenantsPage({
             icon={<IconUsers size={20} />}
             title="Firma bulunamadı"
             text={
-              q.q || q.durum || q.paket
+              q.q || q.durum || q.paket || q.tur
                 ? "Filtreleri değiştirip tekrar deneyin."
                 : "Bir teklif kabul edildiğinde firma hesabı otomatik açılır."
             }
@@ -116,6 +131,7 @@ export default async function TenantsPage({
               <tr>
                 <SortTh label="Firma" field="ad" sort={q.sirala} params={params} />
                 <th>Paket</th>
+                <th>Şirket türü</th>
                 <th>Durum</th>
                 <th>Kuruluş</th>
                 <th>Açık görev</th>
@@ -141,6 +157,13 @@ export default async function TenantsPage({
                       {t.packageCode
                         ? PACKAGE_LABEL[t.packageCode as keyof typeof PACKAGE_LABEL]
                         : "—"}
+                    </td>
+                    <td data-l="Şirket türü">
+                      {t.companyForm ? (
+                        COMPANY_FORM_SHORT[t.companyForm]
+                      ) : (
+                        <span className="muted">Girilmedi</span>
+                      )}
                     </td>
                     <td data-l="Durum">
                       <Badge

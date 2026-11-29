@@ -1,3 +1,5 @@
+import { STAGE_NAMES } from "./shipment-stages";
+
 /** Kullanıcıya görünen Türkçe etiketler — web, worker (e-posta) ve mobil aynı kaynağı kullanır */
 export const STEP_LABEL = {
   VEKALETNAME: "Türk noterinde vekâletname",
@@ -17,12 +19,13 @@ export const STEP_STATUS = {
   SORUN: "Sorun",
 } as const;
 
+/** Sevkiyat aşaması adları — tek kaynak shipment-stages.ts */
 export const STAGE_LABEL = {
-  FABRIKA: "Fabrikadan çıkış",
-  TR_CIKIS: "Türkiye çıkış gümrüğü",
-  AB_GIRIS: "AB giriş",
-  GUMRUK: "Alman gümrüğü",
-  DEPO_KABUL: "Depoya kabul",
+  FABRIKA: STAGE_NAMES.tr.FABRIKA,
+  TR_CIKIS: STAGE_NAMES.tr.TR_CIKIS,
+  AB_GIRIS: STAGE_NAMES.tr.AB_GIRIS,
+  GUMRUK: STAGE_NAMES.tr.GUMRUK,
+  DEPO_KABUL: STAGE_NAMES.tr.DEPO_KABUL,
 } as const;
 
 /** Uygunluk formu yanıt etiketleri (site ve ekip paneli) */

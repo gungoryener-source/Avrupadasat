@@ -3790,3 +3790,21 @@
 .app2 .sb-idle .sb-bar span {
   background: var(--line-2);
 }
+
+/* Kayıt adımı formu: resmî değer alanları */
+.app2 .reg-form {
+  display: grid;
+  gap: 8px;
+}
+.app2 .reg-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2, #f7f9fc);
+}
+.app2 .reg-fields .field {
+  margin: 0;
+}

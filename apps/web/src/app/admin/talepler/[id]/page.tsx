@@ -1,3 +1,4 @@
+import { PACKAGE_LABEL } from "@/server/labels";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LEAD_CHANNEL_LABEL, LEAD_EXPORT_STATUS_LABEL, leadProfile } from "@avrupadasat/core";
@@ -123,7 +124,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ id: str
                 <td>
                   <Link href={`/admin/teklifler/${q.id}`}>{q.number}</Link>
                 </td>
-                <td>{q.packageCode}</td>
+                <td>{PACKAGE_LABEL[q.packageCode]}</td>
                 <td>
                   {formatEur(q.oneTimeCents)} + {formatEur(q.monthlyCents)}/ay
                 </td>

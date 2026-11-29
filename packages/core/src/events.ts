@@ -2,6 +2,7 @@
  * Olay kataloğu. Olaylar outbox tablosuna yazılır, worker tarafından işlenir.
  * Adlandırma: <alan>.<geçmiş zaman fiil>.v<sürüm>  — şema değişirse yeni sürüm açılır.
  */
+import { SHIPMENT_STAGES } from "./shipment-stages";
 import { z } from "zod";
 import { productCategories } from "./categories";
 
@@ -63,7 +64,8 @@ export const registrationStatusChangedV1 = z.object({
   note: z.string().max(500).optional(),
 });
 
-export const shipmentStages = ["FABRIKA", "TR_CIKIS", "AB_GIRIS", "GUMRUK", "DEPO_KABUL"] as const;
+/** Sıra tek kaynakta: shipment-stages.ts */
+export const shipmentStages = SHIPMENT_STAGES;
 
 export const shipmentStatusChangedV1 = z.object({
   shipmentId: z.string(),

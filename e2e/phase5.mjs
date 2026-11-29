@@ -41,11 +41,15 @@ try {
   await ap.getByRole("button", { name: "Sayımı işle" }).click();
   await ap.waitForTimeout(500);
   await ap.goto(`${BASE}/admin/musteriler/${E.tenantId}?sekme=sirket`);
-  for (const st of ["VERGI_NO", "UST_ID"]) {
+  for (const [st, field, value] of [
+    ["VERGI_NO", "taxNumber", "12/345/67890"],
+    ["UST_ID", "vatId", "DE123456789"],
+  ]) {
     const f = ap.locator(`form:has(input[name="step"][value="${st}"])`);
     await f.locator('select[name="status"]').selectOption("TAMAM");
+    await f.locator(`input[name="v_${field}"]`).fill(value);
     await f.getByRole("button", { name: "Kaydet" }).click();
-    await ap.waitForTimeout(500);
+    await f.getByText("Kaydedildi").waitFor();
   }
   await op.goto(`${BASE}/panel/siparisler`);
   await op

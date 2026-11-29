@@ -5,6 +5,7 @@ import { CreateTaskForm, TaskAttachments, UpdateTaskForm } from "@/components/pa
 import { signDownload } from "@/server/files";
 import { Badge, Card, EmptyState, Flash, Toolbar, WorkBadge } from "@/components/panel/ui";
 import { staffOptions } from "@/server/admin-data";
+import { syncSystemTasks } from "@/server/system-tasks";
 import { listStaffTasks, TASK_CATEGORIES, WORK_STATUS_LABEL } from "@/server/tasks";
 import type { TabCtx } from "./ctx";
 
@@ -16,6 +17,8 @@ export async function OperationsTab({ tenantId, actor, userId, q }: TabCtx) {
       : q.durum && q.durum in WORK_STATUS_LABEL
         ? (q.durum as WorkStatus)
         : "OPEN";
+  // Hazırlık adımlarının sistem görevleri güncel olsun
+  await syncSystemTasks(tenantId);
   const [staff, r] = await Promise.all([
     staffOptions(),
     listStaffTasks({ tenantId, status, pageSize: 100 }),
@@ -48,7 +51,16 @@ export async function OperationsTab({ tenantId, actor, userId, q }: TabCtx) {
         ) : (
           <div className="grid">
             {r.items.map((t) => (
-              <Card key={t.id} title={t.title} action={<WorkBadge status={t.status} />}>
+              <Card
+                key={t.id}
+                title={t.title}
+                action={
+                  <>
+                    {t.systemKey && <Badge tone="neutral">Otomatik</Badge>}{" "}
+                    <WorkBadge status={t.status} />
+                  </>
+                }
+              >
                 <div className="row-actions" style={{ fontSize: 13, color: "var(--mute)" }}>
                   <span>
                     {TASK_CATEGORIES[t.category as keyof typeof TASK_CATEGORIES] ?? t.category}

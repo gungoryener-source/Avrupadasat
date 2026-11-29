@@ -1,4 +1,4 @@
-/** Sevkiyat yolculuğu: TR çıkış → Transit → Gümrük → DE depo kabul → Stoğa girdi */
+/** Sevkiyat yolculuğu — adımlar ve kural @avrupadasat/core/shipment-stages (kayıtlı aşama = şu an) */
 import { IconCheck } from "@/components/site/Icons";
 import { fmtDayMonth as defaultDayMonth } from "./format";
 

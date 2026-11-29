@@ -4,10 +4,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { canAccessTenant } from "@avrupadasat/core/roles";
 import { registrationSteps } from "@avrupadasat/core/events";
-import { forTenant } from "@avrupadasat/db";
 import { audit } from "@/server/audit";
 import { db } from "@/server/db";
-import { emit } from "@/server/outbox";
+import { updateRegistrationStep } from "@/server/registration";
 import { requireStaff } from "@/server/session";
 import {
   advanceStage,
@@ -22,7 +21,14 @@ async function scoped(permission: Parameters<typeof requireStaff>[0], tenantId: 
   return s;
 }
 
-export async function updateRegistrationAction(fd: FormData) {
+type RegistrationFormState =
+  { ok?: string; error?: string; fieldErrors?: Record<string, string> } | undefined;
+
+/** Kayıt adımı: "Tamam" yapılırken resmî değer zorunlu, şirket kaydına aynı işlemde yazılır */
+export async function updateRegistrationAction(
+  _: RegistrationFormState,
+  fd: FormData,
+): Promise<RegistrationFormState> {
   const input = z
     .object({
       tenantId: z.string().min(1),
@@ -30,38 +36,20 @@ export async function updateRegistrationAction(fd: FormData) {
       status: z.enum(["BEKLIYOR", "SURUYOR", "TAMAM", "SORUN"]),
       note: z.string().max(500).optional().default(""),
     })
-    .parse(Object.fromEntries(fd));
+    .parse({
+      tenantId: fd.get("tenantId"),
+      step: fd.get("step"),
+      status: fd.get("status"),
+      note: fd.get("note") ?? "",
+    });
   const s = await scoped("tenant.manage", input.tenantId);
-  await db().$transaction(async (tx) => {
-    const t = forTenant(db(), input.tenantId);
-    const before = await t.registrationTask.findUnique({
-      where: { tenantId_step: { tenantId: input.tenantId, step: input.step } },
-    });
-    await tx.registrationTask.update({
-      where: { tenantId_step: { tenantId: input.tenantId, step: input.step } },
-      data: { status: input.status, note: input.note || null },
-    });
-    if (before?.status !== input.status) {
-      await emit(
-        tx,
-        "registration.status_changed.v1",
-        { step: input.step, status: input.status, note: input.note || undefined },
-        { tenantId: input.tenantId },
-      );
-    }
-    await audit(
-      {
-        actorUserId: s.userId,
-        tenantId: input.tenantId,
-        action: "registration.updated",
-        entity: "RegistrationTask",
-        entityId: input.step,
-        meta: { status: input.status },
-      },
-      tx,
-    );
-  });
+  const values: Record<string, string> = {};
+  for (const [k, v] of fd.entries())
+    if (k.startsWith("v_") && typeof v === "string") values[k.slice(2)] = v;
+  const r = await updateRegistrationStep(s.actor, { ...input, values });
+  if (!r.ok) return { error: r.error, fieldErrors: r.fieldErrors };
   revalidatePath(`/admin/musteriler/${input.tenantId}`);
+  return { ok: "Kaydedildi" };
 }
 
 export async function updateTenantStatusAction(fd: FormData) {

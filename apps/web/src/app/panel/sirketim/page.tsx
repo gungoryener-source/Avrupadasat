@@ -52,6 +52,10 @@ export default async function CompanyPage() {
               <dd className="mono">{v(c.vatId)}</dd>
               <dt>Vergi numarası</dt>
               <dd className="mono">{v(c.taxNumber)}</dd>
+              <dt>EORI numarası</dt>
+              <dd className="mono">{v(c.eoriNumber)}</dd>
+              <dt>LUCID kayıt no</dt>
+              <dd className="mono">{v(c.lucidNumber)}</dd>
               <dt>Tescil tarihi</dt>
               <dd>{c.registeredAt ? fmtDate(c.registeredAt) : v(null)}</dd>
             </dl>

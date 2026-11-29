@@ -6,7 +6,9 @@ import { IconChecklist } from "@/components/site/Icons";
 import { Submit } from "@/components/Submit";
 import { signDownload } from "@/server/files";
 import { requireClient } from "@/server/session";
+import { syncSystemTasks, systemTaskHref } from "@/server/system-tasks";
 import { listCustomerTasks, TASK_CATEGORIES } from "@/server/tasks";
+import Link from "next/link";
 import { taskDoneAction } from "../portal-actions";
 
 export const metadata = { title: "Görevlerim" };
@@ -19,6 +21,8 @@ export default async function TasksPage({
   const s = await requireClient("task.read");
   const { g, bildirildi } = await searchParams;
   const done = g === "tamamlanan";
+  // Hazırlık adımları sistem görevi olarak bu listede (Genel bakış ile aynı kayıtlar)
+  await syncSystemTasks(s.actor.tenantId);
   const tasks = await listCustomerTasks(
     s.actor.tenantId,
     done ? { status: "COMPLETED" } : { status: "OPEN" },
@@ -46,7 +50,17 @@ export default async function TasksPage({
             ))}
           </div>
         )}
-        {t.customerAction && t.status !== "COMPLETED" && (
+        {t.systemKey && t.status !== "COMPLETED" && systemTaskHref(t.systemKey) && (
+          <div className="row-actions" style={{ marginTop: 8 }}>
+            <Link className="btn btn-sm" href={systemTaskHref(t.systemKey)!}>
+              Şimdi yap
+            </Link>
+            <span className="muted" style={{ fontSize: 13 }}>
+              Tamamladığınızda otomatik kapanır.
+            </span>
+          </div>
+        )}
+        {!t.systemKey && t.customerAction && t.status !== "COMPLETED" && (
           <ActionForm action={taskDoneAction} className="task-f" encType="multipart/form-data">
             <input type="hidden" name="id" value={t.id} />
             <label className="sr-only" htmlFor={`n-${t.id}`}>
@@ -69,6 +83,7 @@ export default async function TasksPage({
       </div>
       <div style={{ display: "grid", gap: 6, justifyItems: "end" }}>
         <WorkBadge status={t.status} />
+        {t.systemKey && <Badge tone="neutral">Otomatik</Badge>}
         {t.dueAt && t.status !== "COMPLETED" && +t.dueAt < now && <Badge tone="red">Gecikti</Badge>}
       </div>
     </li>

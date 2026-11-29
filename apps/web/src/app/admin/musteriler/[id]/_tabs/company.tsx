@@ -5,11 +5,18 @@ import { FilingForm, VatDeadlinesButton } from "@/components/panel/TaxForms";
 import { Badge, Card, WorkBadge } from "@/components/panel/ui";
 import { Submit } from "@/components/Submit";
 import { nowMs } from "@/server/clock";
-import { COMPANY_FORM_LABEL, getCompany, listFilings, TAX_KIND_LABEL } from "@/server/company";
+import {
+  COMPANY_FORM_LABEL,
+  getCompany,
+  listFilings,
+  stepGaps,
+  stepValues,
+  TAX_KIND_LABEL,
+} from "@/server/company";
 import { db } from "@/server/db";
 import { STEP_LABEL, STEP_STATUS } from "@/server/labels";
-import { updateRegistrationAction } from "../../../ops-actions";
 import { CompanyForm } from "./CompanyForm";
+import { RegistrationStepForm } from "./RegistrationStepForm";
 import type { TabCtx } from "./ctx";
 
 export async function CompanyTab({ tenantId, actor }: TabCtx) {
@@ -20,6 +27,8 @@ export async function CompanyTab({ tenantId, actor }: TabCtx) {
     can(actor.role, "tax.read") ? listFilings(tenantId) : Promise.resolve([]),
   ]);
   const taxWrite = can(actor.role, "tax.write");
+  const gaps = stepGaps(c, steps);
+  const values = stepValues(c);
   const now = nowMs();
   return (
     <div className="grid grid-main">
@@ -37,6 +46,10 @@ export async function CompanyTab({ tenantId, actor }: TabCtx) {
               <dd>{c.registerNumber ? `${c.registerNumber} · ${c.registerCourt ?? ""}` : "—"}</dd>
               <dt>USt-IdNr.</dt>
               <dd>{c.vatId ?? "—"}</dd>
+              <dt>EORI</dt>
+              <dd>{c.eoriNumber ?? "—"}</dd>
+              <dt>LUCID</dt>
+              <dd>{c.lucidNumber ?? "—"}</dd>
               <dt>Vergi no</dt>
               <dd>{c.taxNumber ?? "—"}</dd>
             </dl>
@@ -110,33 +123,21 @@ export async function CompanyTab({ tenantId, actor }: TabCtx) {
                 <b>{STEP_LABEL[r.step]}</b>
                 {r.updatedAt && <small>Güncellendi {fmtDate(r.updatedAt)}</small>}
               </div>
+              {gaps.has(r.step) && (
+                <p className="alert-warn" style={{ margin: "0 0 8px", fontSize: 13 }}>
+                  &quot;Tamam&quot; görünüyor ama şirket kaydında eksik:{" "}
+                  {gaps.get(r.step)!.join(", ")}. Müşteri bu bilgiyi göremez; lütfen girin.
+                </p>
+              )}
               {manage ? (
-                <form action={updateRegistrationAction} className="form row-actions">
-                  <input type="hidden" name="tenantId" value={tenantId} />
-                  <input type="hidden" name="step" value={r.step} />
-                  <select
-                    name="status"
-                    defaultValue={r.status}
-                    aria-label={`${STEP_LABEL[r.step]} durumu`}
-                  >
-                    {Object.entries(STEP_STATUS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    name="note"
-                    defaultValue={r.note ?? ""}
-                    placeholder="Not (müşteri görür)"
-                    aria-label="Not"
-                    maxLength={500}
-                    style={{ flex: 1, minWidth: 120 }}
-                  />
-                  <Submit className="btn btn-o btn-sm" pendingText="…">
-                    Kaydet
-                  </Submit>
-                </form>
+                <RegistrationStepForm
+                  tenantId={tenantId}
+                  step={r.step}
+                  status={r.status}
+                  note={r.note}
+                  values={values}
+                  taxHint={c.taxNumber}
+                />
               ) : (
                 <Badge>{STEP_STATUS[r.status]}</Badge>
               )}

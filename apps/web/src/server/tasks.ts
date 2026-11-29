@@ -36,6 +36,7 @@ export const CUSTOMER_TASK_SELECT = {
   status: true,
   customerAction: true,
   customerUpdate: true,
+  systemKey: true,
   completedAt: true,
   updatedAt: true,
   createdAt: true,
@@ -168,10 +169,17 @@ export async function updateTask(
   if (p.data.assigneeId !== undefined && !(await assertStaffAssignee(p.data.assigneeId)))
     return { ok: false, error: "Atanan kişi ekip üyesi değil" };
   const data: Record<string, unknown> = { ...p.data };
+  // Sistem görevinin durumu veriden gelir (syncSystemTasks); elle değiştirilmez
+  if (task.systemKey) {
+    delete data.status;
+    delete data.customerAction;
+    delete data.customerVisible;
+  }
   for (const k of ["description", "customerUpdate", "internalNote", "assigneeId"])
     if (data[k] === "") data[k] = null;
-  if (p.data.status === "COMPLETED" && task.status !== "COMPLETED") data.completedAt = new Date();
-  if (p.data.status && p.data.status !== "COMPLETED") data.completedAt = null;
+  const status = data.status as WorkStatus | undefined;
+  if (status === "COMPLETED" && task.status !== "COMPLETED") data.completedAt = new Date();
+  if (status && status !== "COMPLETED") data.completedAt = null;
   await db().$transaction(async (tx) => {
     const t = await tx.task.update({ where: { id }, data: data as never });
     await audit(
@@ -181,12 +189,12 @@ export async function updateTask(
         action: "task.updated",
         entity: "Task",
         entityId: id,
-        meta: { status: p.data.status, assigneeId: p.data.assigneeId },
+        meta: { status, assigneeId: p.data.assigneeId },
         ip,
       },
       tx,
     );
-    const statusChanged = p.data.status && p.data.status !== task.status;
+    const statusChanged = status && status !== task.status;
     const updateChanged =
       p.data.customerUpdate !== undefined && p.data.customerUpdate !== task.customerUpdate;
     if (t.customerVisible && (statusChanged || updateChanged))
@@ -230,7 +238,8 @@ export async function customerMarkDone(
   if (!actor.tenantId || STAFF_ROLES.includes(actor.role)) return { ok: false, error: "Yetki yok" };
   const t = forTenant(db(), actor.tenantId);
   const task = await t.task.findFirst({
-    where: { id, customerVisible: true, customerAction: true },
+    // Sistem görevleri veriden kapanır; "yaptım" bildirimi yalnız ekip görevleri için
+    where: { id, customerVisible: true, customerAction: true, systemKey: null },
   });
   if (!task) return { ok: false, error: "Görev bulunamadı" };
   if (task.status === "COMPLETED") return { ok: false, error: "Görev zaten tamamlandı" };

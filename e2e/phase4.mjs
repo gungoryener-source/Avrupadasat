@@ -32,12 +32,26 @@ try {
 
   s = step("Ekip vergi no ve USt-IdNr adımlarını tamamlıyor → kilit açılıyor");
   await ap.goto(`${BASE}/admin/musteriler/${E.tenantId}?sekme=sirket`);
-  for (const step of ["VERGI_NO", "UST_ID"]) {
+  // Tek kaynak: "Tamam" için resmî değer zorunlu; değer şirket kaydına yazılır
+  const VALUES = { VERGI_NO: ["taxNumber", "12/345/67890"], UST_ID: ["vatId", "DE123456789"] };
+  for (const [step, [field, value]] of Object.entries(VALUES)) {
     const form = ap.locator(`form:has(input[name="step"][value="${step}"])`);
     await form.locator('select[name="status"]').selectOption("TAMAM");
+    const input = form.locator(`input[name="v_${field}"]`);
+    await input.waitFor();
+    if (step === "UST_ID") {
+      // Hatalı biçim reddedilir, adım kapanmaz
+      await input.fill("DE12");
+      await form.getByRole("button", { name: "Kaydet" }).click();
+      await form.getByText("USt-IdNr. biçimi").waitFor();
+    }
+    await input.fill(value);
     await form.getByRole("button", { name: "Kaydet" }).click();
-    await ap.waitForTimeout(600);
+    await form.getByText("Kaydedildi").waitFor();
   }
+  await op.goto(`${BASE}/panel/vergi`);
+  await op.getByText("DE123456789").first().waitFor();
+  assert(!(await op.content()).includes("Kayıt sürüyor"), "Vergi sayfası USt-IdNr. bekliyor diyor");
   await op.goto(`${BASE}/panel/siparisler`);
   await op.getByRole("button", { name: "Bağla" }).first().waitFor();
   s.ok();

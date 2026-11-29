@@ -59,11 +59,13 @@ try {
 
   s = step("Ekip müşteriden işlem bekleyen görev oluşturur");
   await ap.goto(`${BASE}/admin/musteriler/${E.tenantId}?sekme=operasyon`);
-  await ap.getByLabel("Başlık").fill("E2E imza sirkülerini yükleyin");
-  await ap.getByLabel("Açıklama (müşteri görür)").fill("Noter onaylı imza sirküleri gerekiyor.");
-  await ap.getByLabel("Müşteriden işlem bekleniyor").check();
-  await ap.getByLabel("İç not (müşteri görmez)").fill("GIZLI-GOREV-NOTU");
-  await ap.getByRole("button", { name: "Görev oluştur" }).click();
+  // Sayfada otomatik (sistem) görevlerin düzenleme formları da var: yeni görev formuna odaklan
+  const nf = ap.locator("form", { has: ap.getByRole("button", { name: "Görev oluştur" }) });
+  await nf.getByLabel("Başlık").fill("E2E imza sirkülerini yükleyin");
+  await nf.getByLabel("Açıklama (müşteri görür)").fill("Noter onaylı imza sirküleri gerekiyor.");
+  await nf.getByLabel("Müşteriden işlem bekleniyor").check();
+  await nf.getByLabel("İç not (müşteri görmez)").fill("GIZLI-GOREV-NOTU");
+  await nf.getByRole("button", { name: "Görev oluştur" }).click();
   await ap.getByText("Görev oluşturuldu").waitFor();
   s.ok();
 

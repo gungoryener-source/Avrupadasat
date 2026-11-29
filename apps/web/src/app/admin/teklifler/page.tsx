@@ -1,3 +1,4 @@
+import { PACKAGE_LABEL } from "@/server/labels";
 import Link from "next/link";
 import { formatEur } from "@avrupadasat/core/pricing";
 import { fmtDate } from "@/components/AppShell";
@@ -36,7 +37,7 @@ export default async function QuotesPage() {
                 <Link href={`/admin/teklifler/${q.id}`}>{q.number}</Link>
               </td>
               <td>{q.lead?.companyName ?? "—"}</td>
-              <td>{q.packageCode}</td>
+              <td>{PACKAGE_LABEL[q.packageCode]}</td>
               <td>{formatEur(q.oneTimeCents)}</td>
               <td>{formatEur(q.monthlyCents)}</td>
               <td>

@@ -119,7 +119,12 @@ export default async function AdminTasks({
                     </span>
                   </>
                 }
-                action={<WorkBadge status={t.status} />}
+                action={
+                  <>
+                    {t.systemKey && <Badge tone="neutral">Otomatik</Badge>}{" "}
+                    <WorkBadge status={t.status} />
+                  </>
+                }
               >
                 <div className="row-actions" style={{ fontSize: 13, color: "var(--mute)" }}>
                   <span>

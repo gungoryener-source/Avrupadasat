@@ -823,6 +823,14 @@ fieldset.field legend {
   background: var(--ok);
   border-color: var(--ok);
 }
+/* Kayıtlı aşama: "şu an" (core/shipment-stages) */
+.timeline li.current::before {
+  border-color: var(--brand, #13306e);
+  box-shadow: 0 0 0 4px rgb(19 48 110 / 0.15);
+}
+.timeline li.current b {
+  color: var(--brand, #13306e);
+}
 
 /* Demo giriş bilgileri (yalnız demo ortamı) */
 .demo-logins {

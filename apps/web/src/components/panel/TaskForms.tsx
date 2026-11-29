@@ -107,12 +107,20 @@ export function UpdateTaskForm({ task, staff, back }: { task: Task; staff: Opt[]
   return (
     <ActionForm action={updateTaskAction} resetOnOk={false}>
       <input type="hidden" name="id" value={task.id} />
-      <input type="hidden" name="customerActionField" value="1" />
+      {!task.systemKey && <input type="hidden" name="customerActionField" value="1" />}
       {back && <input type="hidden" name="back" value={back} />}
       <div className="form-row">
         <div className="field">
           <label htmlFor={`st-${task.id}`}>Durum</label>
-          <select id={`st-${task.id}`} name="status" defaultValue={task.status}>
+          <select
+            id={`st-${task.id}`}
+            name="status"
+            defaultValue={task.status}
+            disabled={!!task.systemKey}
+            title={
+              task.systemKey ? "Otomatik görev: durum müşterinin verisinden güncellenir" : undefined
+            }
+          >
             {Object.entries(WORK_STATUS_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -146,10 +154,17 @@ export function UpdateTaskForm({ task, staff, back }: { task: Task; staff: Opt[]
           </select>
         </div>
       </div>
-      <label className="chk">
-        <input type="checkbox" name="customerAction" defaultChecked={task.customerAction} />{" "}
-        Müşteriden işlem bekleniyor
-      </label>
+      {task.systemKey ? (
+        <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+          Otomatik görev: durumu ve &quot;müşteriden bekleniyor&quot; bilgisi müşterinin verisinden
+          güncellenir. Sorumlu, son tarih ve notlar düzenlenebilir.
+        </p>
+      ) : (
+        <label className="chk">
+          <input type="checkbox" name="customerAction" defaultChecked={task.customerAction} />{" "}
+          Müşteriden işlem bekleniyor
+        </label>
+      )}
       <div className="field">
         <label htmlFor={`cu-${task.id}`}>Müşteriye güncelleme</label>
         <textarea
