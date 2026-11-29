@@ -1,12 +1,19 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { IconTrendDown, IconTrendUp } from "@/components/site/Icons";
+import { IconArrowRight, IconTrendDown, IconTrendUp } from "@/components/site/Icons";
 import { CountUp } from "./CountUp";
 import { Sparkline } from "./Sparkline";
 
+/** Mini grafik yalnız yeterli veri varken çizilir (tek bir sivri tepe yanıltıcıdır) */
+export function meaningfulLine(line: number[] | undefined): boolean {
+  if (!line || line.length < 7) return false;
+  return line.filter((v) => v !== 0).length >= 5 && new Set(line).size >= 3;
+}
+
 /**
- * KPI kartı: ikon, büyük rakam (tabular), önceki döneme göre değişim (ok + metin), sparkline.
- * Değişim yalnız renge dayanmaz: ok ikonu ve "+%12" metni birlikte gösterilir.
+ * KPI kartı: etiket, büyük rakam (tabular), tek satır bağlam.
+ * Bağlam: önceki döneme göre değişim (ok + yüzde + metin; yalnız renge dayanmaz) veya
+ * karşılaştırma yoksa sade açıklama ("Son 30 gün"). Kartın tamamı ilgili sayfaya gider.
  */
 export function StatCard({
   href,
@@ -15,64 +22,71 @@ export function StatCard({
   value,
   format = "num",
   change,
-  compareLabel = "önceki 30 güne göre",
+  compareLabel,
+  context,
   line,
-  sub,
   invert = false,
-  labels = { new: "yeni", noData: "henüz veri yok", noPrev: "önceki dönemde veri yok" },
   intlLocale = "tr-TR",
+  goLabel,
 }: {
-  labels?: { new: string; noData: string; noPrev: string };
-  intlLocale?: string;
   href: string;
   icon: ReactNode;
   label: string;
   value: number;
   format?: "num" | "eur";
+  /** Önceki döneme göre % değişim; null ise karşılaştırma gösterilmez */
   change: number | null;
-  compareLabel?: string;
+  compareLabel: string;
+  /** Karşılaştırma yokken gösterilecek açıklama */
+  context: ReactNode;
   line?: number[];
-  sub?: ReactNode;
   /** Artışın kötü olduğu metrikler için renkleri ters çevir */
   invert?: boolean;
+  intlLocale?: string;
+  /** Ekran okuyucu için bağlantı amacı (ör. "Siparişlere git") */
+  goLabel: string;
 }) {
-  const noData = value === 0 && (change === 0 || change === null);
   const dir = change === null || change === 0 ? "flat" : change > 0 ? "up" : "down";
   const good = dir === "flat" ? null : (dir === "up") !== invert;
-  const cmp = noData ? labels.noData : change === null ? labels.noPrev : compareLabel;
+  const spark = meaningfulLine(line);
   return (
     <Link href={href} className="kpi">
       <div className="kpi-h">
-        <span className="kpi-ic">{icon}</span>
+        <span className="kpi-ic" aria-hidden="true">
+          {icon}
+        </span>
         <span className="kpi-l">{label}</span>
+        <IconArrowRight size={14} className="kpi-go" aria-hidden="true" />
       </div>
-      <div className="kpi-v">
-        <CountUp value={value} format={format} locale={intlLocale} />
-      </div>
-      <div className="kpi-f">
-        <span className={`kpi-ch ${good === null ? "" : good ? "is-good" : "is-bad"}`}>
-          {dir === "up" && <IconTrendUp size={14} />}
-          {dir === "down" && <IconTrendDown size={14} />}
-          {noData
-            ? "—"
-            : change === null
-              ? labels.new
-              : new Intl.NumberFormat(intlLocale, {
-                  style: "percent",
-                  signDisplay: "exceptZero",
-                }).format(change / 100)}
-          <span className="sr-only"> {cmp}</span>
+      <div className="kpi-row">
+        <span className="kpi-v">
+          <CountUp value={value} format={format} locale={intlLocale} />
         </span>
-        <span className="kpi-cmp" aria-hidden="true">
-          {cmp}
-        </span>
-        {line && (
+        {spark && (
           <span className="kpi-sp">
-            <Sparkline values={line} tone={good === false ? "err" : "accent"} />
+            <Sparkline values={line!} tone={good === false ? "err" : "accent"} />
           </span>
         )}
       </div>
-      {sub && <div className="kpi-sub">{sub}</div>}
+      <div className="kpi-f">
+        {change !== null ? (
+          <>
+            <span className={`kpi-ch ${good === null ? "" : good ? "is-good" : "is-bad"}`}>
+              {dir === "up" && <IconTrendUp size={13} />}
+              {dir === "down" && <IconTrendDown size={13} />}
+              {new Intl.NumberFormat(intlLocale, {
+                style: "percent",
+                signDisplay: "exceptZero",
+                maximumFractionDigits: 0,
+              }).format(change / 100)}
+            </span>
+            <span className="kpi-cmp">{compareLabel}</span>
+          </>
+        ) : (
+          <span className="kpi-cmp">{context}</span>
+        )}
+      </div>
+      <span className="sr-only">{goLabel}</span>
     </Link>
   );
 }

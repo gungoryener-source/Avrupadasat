@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { packages } from "@avrupadasat/core/pricing";
 import { can } from "@avrupadasat/core/roles";
 import { forTenant } from "@avrupadasat/db";
 import { ActivityFeed } from "@/components/dash/ActivityFeed";
@@ -77,14 +76,13 @@ export default async function PanelHome({ searchParams }: { searchParams: Promis
   const [tenant, steps, reg, processing, inTransit] = await Promise.all([
     db().tenant.findUniqueOrThrow({
       where: { id: tenantId },
-      select: { name: true, status: true, packageCode: true },
+      select: { status: true },
     }),
     waitingList(tenantId),
     registrationState(tenantId),
     tdb.order.count({ where: { status: { in: ["NEW", "ALLOCATED", "PACKED"] } } }),
     tdb.shipment.count({ where: { receivedAt: null, stage: { not: "FABRIKA" } } }),
   ]);
-  const pkg = tenant.packageCode ? packages[tenant.packageCode as keyof typeof packages] : null;
   const summary = [
     processing ? t("dash.processing", { n: processing }) : null,
     inTransit ? t("dash.inTransit", { n: inTransit }) : null,
@@ -103,7 +101,6 @@ export default async function PanelHome({ searchParams }: { searchParams: Promis
     <div className="dash">
       <header className="dh">
         <div className="dh-main">
-          <p className="dh-eyebrow">{t("nav.overview")}</p>
           <h1>
             <Greeting
               name={s.name.split(" ")[0] ?? s.name}
@@ -117,23 +114,26 @@ export default async function PanelHome({ searchParams }: { searchParams: Promis
             />
           </h1>
           <p className="dh-sum">{summary.length ? summary.join(", ") + "." : t("dash.allQuiet")}</p>
-          <div className="dh-badges">
-            <span className="pill pill-info">{pkg ? pkg.name : t("shell.noPlan")}</span>
-            <span className={`pill ${tenant.status === "ACTIVE" ? "pill-ok" : "pill-warn"}`}>
-              <span className="pill-g" aria-hidden="true">
-                {tenant.status === "ACTIVE" ? "✓" : "◔"}
-              </span>
-              {statusLabel}
-            </span>
-            {reg.salesLocked && (
-              <Link href="/panel/sirket" className="pill pill-warn">
-                <span className="pill-g" aria-hidden="true">
-                  !
+          {(tenant.status !== "ACTIVE" || reg.salesLocked) && (
+            <div className="dh-badges">
+              {tenant.status !== "ACTIVE" && (
+                <span className="pill pill-warn">
+                  <span className="pill-g" aria-hidden="true">
+                    ◔
+                  </span>
+                  {statusLabel}
                 </span>
-                {t("dash.salesLocked")}
-              </Link>
-            )}
-          </div>
+              )}
+              {reg.salesLocked && (
+                <Link href="/panel/sirket" className="pill pill-warn">
+                  <span className="pill-g" aria-hidden="true">
+                    !
+                  </span>
+                  {t("dash.salesLocked")}
+                </Link>
+              )}
+            </div>
+          )}
         </div>
         <div className="dh-actions">
           {canCatalog && (
@@ -165,6 +165,9 @@ export default async function PanelHome({ searchParams }: { searchParams: Promis
           close: t("onb.close"),
           min: t("onb.min"),
           completed: t("onb.completed"),
+          next: t("onb.next"),
+          doneN: t("onb.doneN"),
+          all: t("onb.all"),
         }}
       />
 
@@ -205,14 +208,6 @@ export default async function PanelHome({ searchParams }: { searchParams: Promis
 
 function werr(t: T) {
   return { error: t("w.loadError"), text: t("w.loadErrorText"), retry: t("w.retry") };
-}
-
-function kpiProps(t: T, locale: Locale) {
-  return {
-    labels: { new: t("kpi.new"), noData: t("kpi.noData"), noPrev: t("kpi.noPrev") },
-    intlLocale: INTL_LOCALE[locale],
-    compareLabel: t("kpi.vsPrev30"),
-  };
 }
 
 function feedProps(t: T, f: ReturnType<typeof formatter>) {
@@ -289,44 +284,52 @@ async function Kpis({ tenantId, now, t, locale, f }: Ctx) {
     return (
       <div className="kpis">
         <StatCard
-          {...kpiProps(t, locale)}
           href="/panel/siparisler"
-          icon={<IconEuro size={18} />}
+          goLabel={t("nav.orders")}
+          icon={<IconEuro size={16} />}
           label={t("kpi.revenue")}
           value={k.revenue.value}
           format="eur"
           change={k.revenue.change}
+          compareLabel={t("kpi.vsPrev30")}
+          context={t("kpi.noPrev")}
           line={k.revenue.line}
+          intlLocale={INTL_LOCALE[locale]}
         />
         <StatCard
-          {...kpiProps(t, locale)}
           href="/panel/siparisler"
-          icon={<IconCart size={18} />}
+          goLabel={t("nav.orders")}
+          icon={<IconCart size={16} />}
           label={t("kpi.orders")}
           value={k.orders.value}
           change={k.orders.change}
+          compareLabel={t("kpi.vsPrev30")}
+          context={t("kpi.noPrev")}
           line={k.orders.line}
+          intlLocale={INTL_LOCALE[locale]}
         />
         <StatCard
-          {...kpiProps(t, locale)}
           href="/panel/stok"
-          icon={<IconBox size={18} />}
+          goLabel={t("nav.stock")}
+          icon={<IconBox size={16} />}
           label={t("kpi.stock")}
           value={k.stock.units}
           change={k.stock.change}
           compareLabel={t("kpi.vs30ago")}
+          context={t("kpi.skuUnits", { n: f.num(k.stock.skus) })}
           line={k.stock.line}
-          sub={t("kpi.skuUnits", { n: f.num(k.stock.skus) })}
+          intlLocale={INTL_LOCALE[locale]}
         />
         <StatCard
-          {...kpiProps(t, locale)}
           href="/panel/sevkiyatlar"
-          icon={<IconTruck size={18} />}
+          goLabel={t("ship.title")}
+          icon={<IconTruck size={16} />}
           label={t("kpi.transit")}
           value={k.transit.value}
-          change={k.transit.change}
-          compareLabel={t("kpi.vsCreated")}
-          sub={t("kpi.created30", { n: k.transit.created30 })}
+          change={null}
+          compareLabel=""
+          context={t("kpi.created30", { n: k.transit.created30 })}
+          intlLocale={INTL_LOCALE[locale]}
         />
       </div>
     );
@@ -375,7 +378,10 @@ async function Sales({ tenantId, now, sp, t, locale, f }: Ctx) {
             <div className="sales-sum">
               <div>
                 <span className="sales-v">{f.eur(s.revenue)}</span>
-                <span className="sales-l">{t("sales.orders", { n: f.num(s.orders) })}</span>
+                <span className="sales-l">
+                  {t("sales.orders", { n: f.num(s.orders) })} ·{" "}
+                  {t("sales.avg", { v: f.eur(Math.round(s.revenue / s.orders), true) })}
+                </span>
               </div>
               {s.revenueChange !== null && (
                 <span className={`kpi-ch ${s.revenueChange >= 0 ? "is-good" : "is-bad"}`}>
@@ -441,7 +447,6 @@ async function Orders({ tenantId, now, sp, t, f }: Ctx) {
             {rows.map((o) => (
               <div key={o.id} className="ot-row" role="row">
                 <span role="cell" className="ot-id">
-                  <ChannelBadge channel={o.channel} />
                   <Link
                     href={qs(sp, { siparis: o.id })}
                     scroll={false}
@@ -456,15 +461,14 @@ async function Orders({ tenantId, now, sp, t, f }: Ctx) {
                     label={t("orders.copy", { id: o.externalId })}
                     copied={t("orders.copied")}
                   />
+                  <small className="ot-ch">{CHANNEL_NAME[o.channel] ?? o.channel}</small>
                 </span>
                 <span role="cell" className="ot-prod">
                   {o.product && (
                     <>
-                      <Thumb
-                        id={o.product.imageId ?? ""}
-                        has={!!o.product.imageId}
-                        name={o.product.name}
-                      />
+                      {o.product.imageId && (
+                        <Thumb id={o.product.imageId} has name={o.product.name} />
+                      )}
                       <span className="ot-pn">
                         {o.product.name}
                         {o.lines.length > 1 && (
@@ -770,46 +774,46 @@ async function Stock({ tenantId, sp, t, f }: Ctx) {
         ) : (
           <>
             {h.lowCount > 0 && (
-              <p className="pill pill-warn" style={{ marginBottom: 12 }}>
-                <IconAlert size={14} /> {t("stock.low", { n: h.lowCount })}
+              <p className="sb-alert" role="note">
+                <IconAlert size={15} /> {t("stock.low", { n: h.lowCount })}
               </p>
             )}
             <ul className="sb">
               {h.rows.map((r) => {
-                const pct = Math.max(2, Math.round((Math.max(0, r.available) / h.max) * 100));
-                const mark = r.lowStockAt != null ? Math.round((r.lowStockAt / h.max) * 100) : null;
+                // Çubuk: 60 günlük stok = dolu. Satışsız üründe gün hesaplanamaz; gri tam çubuk.
+                const pct =
+                  r.available <= 0
+                    ? 0
+                    : r.coverDays === null
+                      ? 100
+                      : Math.max(3, Math.min(100, (r.coverDays / 60) * 100));
+                const status =
+                  r.available <= 0
+                    ? t("stock.out")
+                    : r.coverDays === null
+                      ? t("stock.idle")
+                      : r.coverDays > 180
+                        ? t("stock.long")
+                        : t("stock.days", { n: f.num(r.coverDays) });
                 return (
-                  <li key={r.id} className={r.low ? "is-low" : ""}>
+                  <li key={r.id} className={`sb-${r.level}`}>
                     <div className="sb-t">
                       <Link href={`/panel/stok/urun/${r.id}`} className="sb-n">
                         {r.name}
                       </Link>
-                      <span className="sb-q">
-                        {f.num(r.available)}
-                        {r.low && <span className="sr-only"> {t("stock.lowSr")}</span>}
-                      </span>
+                      <span className="sb-q">{t("stock.units", { n: f.num(r.available) })}</span>
                     </div>
-                    <div
-                      className="sb-bar"
-                      role="img"
-                      aria-label={
-                        t("stock.bar", { sku: r.sku, n: r.available }) +
-                        (r.lowStockAt != null ? t("stock.barLimit", { n: r.lowStockAt }) : "")
-                      }
-                    >
+                    <div className="sb-bar" aria-hidden="true">
                       <span style={{ width: `${pct}%` }} />
-                      {mark !== null && <i style={{ left: `${mark}%` }} />}
                     </div>
+                    <div className="sb-s">{status}</div>
                   </li>
                 );
               })}
             </ul>
+            <p className="sb-basis">{t("stock.basis")}</p>
             {h.lowCount > 0 && (
-              <Link
-                href="/panel/sevkiyatlar#yeni"
-                className="btn btn-o btn-sm"
-                style={{ marginTop: 12 }}
-              >
+              <Link href="/panel/sevkiyatlar#yeni" className="btn btn-o btn-sm sb-cta">
                 <IconTruck size={15} /> {t("stock.restock")}
               </Link>
             )}

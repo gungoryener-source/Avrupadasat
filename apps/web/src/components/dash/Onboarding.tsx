@@ -32,6 +32,9 @@ export type OnbStrings = {
   close: string;
   min: string; // {m}
   completed: string;
+  next: string;
+  doneN: string; // {n}
+  all: string;
 };
 
 const TR: OnbStrings = {
@@ -43,6 +46,9 @@ const TR: OnbStrings = {
   close: "Hazırlık kartını kapat",
   min: "≈{m} dk",
   completed: "tamamlandı",
+  next: "Sıradaki",
+  doneN: "{n} adım tamamlandı",
+  all: "Tüm adımları göster",
 };
 
 export function Onboarding({
@@ -98,29 +104,20 @@ export function Onboarding({
             ? str.doneText
             : str.left.replace("{n}", String(steps.length - done)).replace("{m}", String(left))}
         </p>
-        {!all && (
-          <ol className="onb-list">
-            {steps.map((s) => (
-              <li key={s.id} className={s.done ? "is-done" : s === next ? "is-next" : ""}>
-                <span className="onb-check" aria-hidden="true">
-                  {s.done && <IconCheck size={12} />}
-                </span>
-                <Link href={s.href}>{s.title}</Link>
-                <span className="sr-only">{s.done ? ` (${str.completed})` : ""}</span>
-                {!s.done && (
-                  <span className="onb-min">{str.min.replace("{m}", String(s.minutes))}</span>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
       </div>
-      <div className="onb-cta">
-        {next ? (
+      {next ? (
+        <div className="onb-next">
+          <div className="onb-next-t">
+            <span className="onb-k">{str.next}</span>
+            <span className="onb-next-l">{next.title}</span>
+            <span className="onb-min">{str.min.replace("{m}", String(next.minutes))}</span>
+          </div>
           <Link href={next.href} className="btn">
             {str.cont}
           </Link>
-        ) : (
+        </div>
+      ) : (
+        <div className="onb-cta">
           <button
             type="button"
             className="icon-btn"
@@ -136,8 +133,30 @@ export function Onboarding({
           >
             <IconClose size={16} />
           </button>
-        )}
-      </div>
+        </div>
+      )}
+      {!all && (
+        <details className="onb-more">
+          <summary>
+            {str.all}
+            <span className="muted"> · {str.doneN.replace("{n}", String(done))}</span>
+          </summary>
+          <ol className="onb-list">
+            {steps.map((s) => (
+              <li key={s.id} className={s.done ? "is-done" : s === next ? "is-next" : ""}>
+                <span className="onb-check" aria-hidden="true">
+                  {s.done && <IconCheck size={12} />}
+                </span>
+                <Link href={s.href}>{s.title}</Link>
+                <span className="sr-only">{s.done ? ` (${str.completed})` : ""}</span>
+                {!s.done && (
+                  <span className="onb-min">{str.min.replace("{m}", String(s.minutes))}</span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
     </section>
   );
 }

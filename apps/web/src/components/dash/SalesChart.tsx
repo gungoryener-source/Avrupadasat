@@ -1,9 +1,11 @@
 "use client";
 /**
- * Ciro alan grafiği (yığılmış, kanal bazında). Bağımlılıksız SVG.
- * Fare/dokunma ile ipucu; klavyeyle ← → gezilir. Kanal serileri açılıp kapatılabilir.
+ * Günlük ciro: kanal bazında yığılmış çubuk grafik (bağımlılıksız SVG).
+ * Çubuk, seyrek satışlarda alan grafiğinin uydurduğu "eğimleri" göstermez; her gün ayrı okunur.
+ * Y ekseni yuvarlak değerlerle etiketlenir. Fare/dokunma ile ipucu; klavyede ← → ile gezilir.
+ * Kanal etiketleri gerçek açma/kapama düğmeleridir (aria-pressed).
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Bucket = { d: string; total: number; byChannel: Record<string, number> };
 
@@ -19,15 +21,17 @@ const COLOR: Record<string, string> = {
   WEBSHOP: "var(--chart-3)",
   MANUAL: "var(--chart-4)",
 };
-const eur = new Intl.NumberFormat("de-DE", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 0,
-});
 
-const W = 720;
-const H = 220;
-const PAD = { l: 8, r: 8, t: 12, b: 26 };
+const PAD = { l: 48, r: 4, t: 10, b: 26 };
+
+/** 1-2-5 dizisinden yuvarlak üst sınır ve adım */
+export function niceScale(max: number, ticks = 4) {
+  if (max <= 0) return { top: 1, step: 1 };
+  const raw = max / ticks;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const step = ([1, 2, 2.5, 5, 10].find((m) => m * pow >= raw) ?? 10) * pow;
+  return { top: Math.ceil(max / step) * step, step };
+}
 
 export function SalesChart({
   buckets,
@@ -42,55 +46,64 @@ export function SalesChart({
   seriesLabel?: string;
   summaryTpl?: string;
 }) {
-  const day = useMemo(
-    () => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }),
+  const fmt = useMemo(
+    () => ({
+      day: new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }),
+      // € tutarları her dilde de-DE biçiminde (478 €); tarih kullanıcının dilinde
+      eur: new Intl.NumberFormat("de-DE", {
+        style: "currency",
+        currency: "EUR",
+        maximumFractionDigits: 0,
+      }),
+      axis: new Intl.NumberFormat("de-DE", {
+        style: "currency",
+        currency: "EUR",
+        notation: "compact",
+        maximumFractionDigits: 1,
+      }),
+    }),
     [locale],
   );
+  // SVG kendi genişliğinde çizilir: dar ekranda ölçeklenip yazılar küçülmez
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(720);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => {
+      if (e) setW(Math.max(260, Math.round(e.contentRect.width)));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = W < 480 ? 200 : 232;
   const [hidden, setHidden] = useState<string[]>([]);
   const [idx, setIdx] = useState<number | null>(null);
   const shown = channels.filter((c) => !hidden.includes(c));
   const n = buckets.length;
-  const { stacks, max } = useMemo(() => {
-    const stacks = buckets.map((b) => {
-      let acc = 0;
-      return shown.map((c) => {
-        const y0 = acc;
-        acc += b.byChannel[c] ?? 0;
-        return [y0, acc] as const;
-      });
-    });
-    const max = Math.max(1, ...stacks.map((s) => s.at(-1)?.[1] ?? 0));
-    return { stacks, max };
-  }, [buckets, shown]);
-  const x = (i: number) => PAD.l + (i * (W - PAD.l - PAD.r)) / Math.max(1, n - 1);
-  const y = (v: number) => H - PAD.b - (v / max) * (H - PAD.t - PAD.b);
-  const paths = shown.map((c, k) => {
-    const top = stacks.map((s, i) => `${x(i).toFixed(1)},${y(s[k]![1]).toFixed(1)}`);
-    const bottom = stacks.map((s, i) => `${x(i).toFixed(1)},${y(s[k]![0]).toFixed(1)}`).reverse();
-    return { c, area: `M${top.join(" L")} L${bottom.join(" L")} Z`, line: `M${top.join(" L")}` };
-  });
-  const ticks = [0, Math.floor(n / 3), Math.floor((2 * n) / 3), n - 1].filter(
+  const sums = buckets.map((b) => shown.reduce((s, c) => s + (b.byChannel[c] ?? 0), 0));
+  const { top, step } = niceScale(Math.max(0, ...sums));
+  const band = (W - PAD.l - PAD.r) / n;
+  const bw = Math.max(2, Math.min(28, band * 0.66));
+  const bx = (i: number) => PAD.l + i * band + (band - bw) / 2;
+  const y = (v: number) => H - PAD.b - (v / top) * (H - PAD.t - PAD.b);
+  const yTicks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+  const xTicks = [0, Math.floor((n - 1) / 3), Math.floor((2 * (n - 1)) / 3), n - 1].filter(
     (v, i, a) => a.indexOf(v) === i,
   );
-  const total = buckets.reduce(
-    (a, b) => a + shown.reduce((s, c) => s + (b.byChannel[c] ?? 0), 0),
-    0,
-  );
-  const peak = buckets.reduce(
-    (best, b, i) => (b.total > (buckets[best]?.total ?? 0) ? i : best),
-    0,
-  );
+  const total = sums.reduce((a, b) => a + b, 0);
+  const peak = sums.reduce((best, v, i) => (v > (sums[best] ?? 0) ? i : best), 0);
   const summary = summaryTpl
     .replace("{n}", String(n))
-    .replace("{sum}", eur.format(total / 100))
-    .replace("{day}", day.format(new Date(buckets[peak]!.d)))
-    .replace("{peak}", eur.format(buckets[peak]!.total / 100));
+    .replace("{sum}", fmt.eur.format(total / 100))
+    .replace("{day}", fmt.day.format(new Date(buckets[peak]!.d)))
+    .replace("{peak}", fmt.eur.format((sums[peak] ?? 0) / 100));
   const cur = idx !== null ? buckets[idx] : null;
 
   function pick(clientX: number, el: SVGSVGElement) {
     const r = el.getBoundingClientRect();
     const rel = ((clientX - r.left) / r.width) * W;
-    const i = Math.round(((rel - PAD.l) / (W - PAD.l - PAD.r)) * (n - 1));
+    const i = Math.floor((rel - PAD.l) / band);
     setIdx(Math.max(0, Math.min(n - 1, i)));
   }
 
@@ -105,6 +118,7 @@ export function SalesChart({
               type="button"
               className="legend-btn"
               aria-pressed={on}
+              disabled={on && shown.length === 1}
               onClick={() => setHidden((h) => (on ? [...h, c] : h.filter((x) => x !== c)))}
             >
               <span
@@ -116,7 +130,7 @@ export function SalesChart({
           );
         })}
       </div>
-      <div className="chart-box">
+      <div className="chart-box" ref={box}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="chart-svg"
@@ -132,56 +146,83 @@ export function SalesChart({
             if (e.key === "ArrowLeft") setIdx((i) => Math.max(0, (i ?? n) - 1));
           }}
         >
-          {[0.25, 0.5, 0.75, 1].map((f) => (
-            <line
-              key={f}
-              x1={PAD.l}
-              x2={W - PAD.r}
-              y1={y(max * f)}
-              y2={y(max * f)}
-              className="chart-grid"
-            />
-          ))}
-          <line x1={PAD.l} x2={W - PAD.r} y1={y(0)} y2={y(0)} className="chart-axis" />
-          {paths.map((p) => (
-            <g key={p.c}>
-              <path d={p.area} fill={COLOR[p.c]} className="chart-area" />
-              <path d={p.line} stroke={COLOR[p.c]} className="chart-line" />
+          {yTicks.map((v) => (
+            <g key={v}>
+              <line
+                x1={PAD.l}
+                x2={W - PAD.r}
+                y1={y(v)}
+                y2={y(v)}
+                className={v === 0 ? "chart-axis" : "chart-grid"}
+              />
+              <text x={PAD.l - 8} y={y(v) + 4} className="chart-tick" textAnchor="end">
+                {fmt.axis.format(v / 100)}
+              </text>
             </g>
           ))}
-          {ticks.map((i) => (
+          {idx !== null && (
+            <rect
+              x={PAD.l + idx * band}
+              y={PAD.t}
+              width={band}
+              height={H - PAD.t - PAD.b}
+              className="chart-hover"
+            />
+          )}
+          {buckets.map((b, i) => {
+            let acc = 0;
+            const segs = shown
+              .map((c) => {
+                const v = b.byChannel[c] ?? 0;
+                const y0 = acc;
+                acc += v;
+                return { c, v, y0, y1: acc };
+              })
+              .filter((s) => s.v > 0);
+            return (
+              <g key={b.d} className={idx !== null && idx !== i ? "is-dim" : undefined}>
+                {segs.map((s, k) => (
+                  <rect
+                    key={s.c}
+                    x={bx(i)}
+                    y={y(s.y1)}
+                    width={bw}
+                    height={Math.max(1, y(s.y0) - y(s.y1))}
+                    rx={k === segs.length - 1 ? Math.min(3, bw / 3) : 0}
+                    fill={COLOR[s.c]}
+                  />
+                ))}
+              </g>
+            );
+          })}
+          {xTicks.map((i) => (
             <text
               key={i}
-              x={x(i)}
-              y={H - 6}
+              x={PAD.l + i * band + band / 2}
+              y={H - 7}
               className="chart-tick"
               textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}
             >
-              {day.format(new Date(buckets[i]!.d))}
+              {fmt.day.format(new Date(buckets[i]!.d))}
             </text>
           ))}
-          {idx !== null && (
-            <line x1={x(idx)} x2={x(idx)} y1={PAD.t} y2={y(0)} className="chart-cursor" />
-          )}
         </svg>
         {cur && idx !== null && (
           <div
             className="chart-tip"
-            style={{ left: `${(x(idx) / W) * 100}%` }}
+            style={{ left: `${((PAD.l + idx * band + band / 2) / W) * 100}%` }}
             role="status"
             aria-live="polite"
           >
-            <b>{day.format(new Date(cur.d))}</b>
-            <span className="chart-tip-total">
-              {eur.format(shown.reduce((s, c) => s + (cur.byChannel[c] ?? 0), 0) / 100)}
-            </span>
+            <b>{fmt.day.format(new Date(cur.d))}</b>
+            <span className="chart-tip-total">{fmt.eur.format((sums[idx] ?? 0) / 100)}</span>
             {shown.map((c) => (
               <span key={c} className="chart-tip-row">
                 <span
                   className="legend-sw"
                   style={{ background: COLOR[c], borderColor: COLOR[c] }}
                 />
-                {NAME[c]} <b>{eur.format((cur.byChannel[c] ?? 0) / 100)}</b>
+                {NAME[c]} <b>{fmt.eur.format((cur.byChannel[c] ?? 0) / 100)}</b>
               </span>
             ))}
           </div>
