@@ -10,10 +10,22 @@ export const ROLES = [
   "SALES",
   "PARTNER",
   "SUPPORT",
+  "TAX_ADVISOR",
+  "CUSTOMS_BROKER",
   "CLIENT_OWNER",
   "CLIENT_USER",
 ] as const;
 export type Role = (typeof ROLES)[number];
+
+/**
+ * Dış kullanıcılar: yalnız atandıkları firmaları görür (PartnerAssignment → partnerTenantIds).
+ * 2FA zorunludur. Ekip panelini kısıtlı izinlerle kullanırlar.
+ */
+export const EXTERNAL_ROLES: readonly Role[] = ["PARTNER", "TAX_ADVISOR", "CUSTOMS_BROKER"];
+
+export function isExternal(role: Role): boolean {
+  return EXTERNAL_ROLES.includes(role);
+}
 
 export const STAFF_ROLES: readonly Role[] = [
   "ADMIN",
@@ -31,8 +43,10 @@ export const ROLE_LABEL: Record<Role, string> = {
   OPS: "Operasyon yöneticisi",
   FINANCE: "Muhasebe",
   SALES: "Satış",
-  PARTNER: "Depo personeli",
+  PARTNER: "Depo ortağı",
   SUPPORT: "Destek",
+  TAX_ADVISOR: "Vergi danışmanı",
+  CUSTOMS_BROKER: "Gümrük müşaviri",
   CLIENT_OWNER: "Firma yöneticisi",
   CLIENT_USER: "Firma kullanıcısı",
 };
@@ -133,6 +147,10 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     "order.read",
     "order.write",
   ],
+  /** Vergi danışmanı: atandığı firmaların vergi takvimi, şirket bilgileri ve belgeleri */
+  TAX_ADVISOR: ["tenant.read", "tax.read", "tax.write", "document.review"],
+  /** Gümrük müşaviri: atandığı firmaların sevkiyatları ve gümrük belgeleri */
+  CUSTOMS_BROKER: ["tenant.read", "shipment.read", "shipment.write", "document.review"],
   CLIENT_OWNER: [
     "tenant.read",
     "user.manage",
@@ -177,15 +195,27 @@ export interface Actor {
   role: Role;
   /** Müşteri kullanıcısının bağlı olduğu firma */
   tenantId: string | null;
-  /** PARTNER (ör. depo) için atanmış müşteri firmaları */
+  /** Dış kullanıcılar (depo ortağı, vergi danışmanı, gümrük müşaviri) için atanmış firmalar */
   partnerTenantIds?: readonly string[];
 }
 
 /** Bir aktör belirli bir firmanın verisine erişebilir mi? */
 export function canAccessTenant(actor: Actor, tenantId: string): boolean {
   if (STAFF_ROLES.includes(actor.role)) return true;
-  if (actor.role === "PARTNER") return actor.partnerTenantIds?.includes(tenantId) ?? false;
+  if (isExternal(actor.role)) return actor.partnerTenantIds?.includes(tenantId) ?? false;
   return actor.tenantId !== null && actor.tenantId === tenantId;
+}
+
+/**
+ * Dış rolün görebileceği belge türleri (null = tümü). Belge listesi ve indirme bu kuralla süzülür.
+ */
+export function documentKindsFor(role: Role): readonly string[] | null {
+  if (role === "TAX_ADVISOR")
+    return ["VERGI", "MUHASEBE", "SIRKET", "SOZLESME", "VEKALETNAME", "APOSTIL_TERCUME", "IOSS"];
+  if (role === "CUSTOMS_BROKER")
+    return ["TICARI_FATURA", "CEKI_LISTESI", "ATR", "CMR", "CE_BEYAN", "TEST_RAPORU", "IOSS"];
+  if (role === "PARTNER") return ["CEKI_LISTESI", "CMR", "ETIKET_AMBALAJ"];
+  return null;
 }
 
 /** 2FA zorunlu roller (ekip ve firma yöneticileri) */

@@ -88,9 +88,13 @@ try {
   writeFileSync(pdf, "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
   await op.goto(`${BASE}/panel/belgeler`);
   await op.getByLabel("Belge türü").selectOption("SIRKET");
-  await op.locator("#file").setInputFiles(pdf);
-  await op.getByRole("button", { name: "Yükle", exact: true }).click();
-  await op.getByText(/ekibimiz kontrol edip onaylayacak/).waitFor();
+  const pdf2 = `${SHOTS}/e2e-imza.pdf`;
+  writeFileSync(pdf2, "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+  // Sürükle-bırak bileşeni: iki dosya tek seferde, her biri ayrı durumla
+  await op.locator("#file").setInputFiles([pdf, pdf2]);
+  await op.getByRole("button", { name: "2 dosyayı yükle" }).click();
+  await op.locator(".upl-ok").nth(1).waitFor();
+  assert((await op.locator(".upl-ok").count()) === 2, "iki dosya da yüklenmedi");
   await ap.goto(`${BASE}/admin/belgeler`);
   const row = ap.locator("tbody tr", { hasText: "e2e-sirkuler.pdf" }).first();
   await row.getByRole("button", { name: "Reddet" }).click();

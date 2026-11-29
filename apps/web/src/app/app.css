@@ -3808,3 +3808,16 @@
 .app2 .reg-fields .field {
   margin: 0;
 }
+
+/* Dış kullanıcı firma ataması */
+.app2 .assign-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 4px 12px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 8px 0;
+}

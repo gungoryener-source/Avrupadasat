@@ -56,6 +56,12 @@ export const registrationSteps = [
   "UST_ID",
   "EORI",
   "LUCID",
+  "GEWERBE",
+  "TRANSPARENZ",
+  "BANKA",
+  "WEEE",
+  "GPSR_SORUMLU",
+  "FISKAL_TEMSILCI",
 ] as const;
 
 export const registrationStatusChangedV1 = z.object({

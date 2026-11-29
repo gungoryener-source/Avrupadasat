@@ -1,4 +1,4 @@
-import { STAFF_ROLES } from "@avrupadasat/core/roles";
+import { can, isExternal, STAFF_ROLES } from "@avrupadasat/core/roles";
 import { forTenant } from "@avrupadasat/db";
 import { db } from "@/server/db";
 import { currentSession } from "@/server/session";
@@ -62,20 +62,22 @@ export async function GET(req: Request) {
         href: `/panel/destek/${k.id}`,
       });
   } else {
-    const scope = a.role === "PARTNER" ? { id: { in: [...(a.partnerTenantIds ?? [])] } } : {};
-    const tScope =
-      a.role === "PARTNER" ? { tenantId: { in: [...(a.partnerTenantIds ?? [])] } } : {};
+    const scope = isExternal(a.role) ? { id: { in: [...(a.partnerTenantIds ?? [])] } } : {};
+    const tScope = isExternal(a.role) ? { tenantId: { in: [...(a.partnerTenantIds ?? [])] } } : {};
     const [tenants, orders] = await Promise.all([
       db().tenant.findMany({
         where: { ...scope, OR: [{ name: like }, { legalName: like }] },
         select: { id: true, name: true, city: true },
         take: 5,
       }),
-      db().order.findMany({
-        where: { ...tScope, externalId: like },
-        select: { externalId: true, tenantId: true, tenant: { select: { name: true } } },
-        take: 5,
-      }),
+      // Sipariş araması yalnız sipariş görme yetkisi olan rollere (vergi danışmanı / gümrük müşaviri hariç)
+      can(a.role, "order.read")
+        ? db().order.findMany({
+            where: { ...tScope, externalId: like },
+            select: { externalId: true, tenantId: true, tenant: { select: { name: true } } },
+            take: 5,
+          })
+        : Promise.resolve([]),
     ]);
     for (const t of tenants)
       hits.push({

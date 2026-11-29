@@ -46,7 +46,16 @@ export async function updateRegistrationAction(
   const values: Record<string, string> = {};
   for (const [k, v] of fd.entries())
     if (k.startsWith("v_") && typeof v === "string") values[k.slice(2)] = v;
-  const r = await updateRegistrationStep(s.actor, { ...input, values });
+  const opt = (k: string) => (fd.has(k) ? String(fd.get(k) ?? "") : undefined);
+  const r = await updateRegistrationStep(s.actor, {
+    ...input,
+    values,
+    dueAt: opt("dueAt"),
+    assigneeId: opt("assigneeId"),
+    documentId: opt("documentId"),
+    // Onay kutusu formda varsa (detaylar açık) değeri okunur
+    notRequired: fd.has("notRequiredField") ? fd.get("notRequired") === "on" : undefined,
+  });
   if (!r.ok) return { error: r.error, fieldErrors: r.fieldErrors };
   revalidatePath(`/admin/musteriler/${input.tenantId}`);
   return { ok: "Kaydedildi" };

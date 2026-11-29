@@ -30,7 +30,7 @@ export const SYSTEM_TASK_DEFS: Record<string, Def> = {
   },
   docs: {
     category: "BELGE",
-    href: "/panel/belgeler",
+    href: "/panel/belgeler?yukle=CE_BEYAN#yukle",
     description: "CE uygunluk beyanı ve test raporlarını yükleyin.",
   },
   "eu-party": {

@@ -1,3 +1,4 @@
+import { isExternal } from "@avrupadasat/core/roles";
 import { fmtDate } from "@/components/AppShell";
 import { db } from "@/server/db";
 import { CHANNEL_LABEL } from "@/server/labels-ops";
@@ -13,8 +14,9 @@ function requestTime() {
 /** Ekip görünümü: yanıt bekleyen alıcı mesajları (yanıtı müşteri firma onaylar) */
 export default async function AdminMessages() {
   const s = await requireStaff("message.read");
-  const scope =
-    s.actor.role === "PARTNER" ? { tenantId: { in: [...(s.actor.partnerTenantIds ?? [])] } } : {};
+  const scope = isExternal(s.actor.role)
+    ? { tenantId: { in: [...(s.actor.partnerTenantIds ?? [])] } }
+    : {};
   const msgs = await db().customerMessage.findMany({
     where: { ...scope, status: { in: ["NEW", "DRAFTED"] } },
     orderBy: { receivedAt: "asc" },

@@ -30,6 +30,12 @@ const TABS = [
   { key: "gecmis", label: "Geçmiş", perm: "audit.read" },
 ] as const;
 
+/** Vergi danışmanı ve gümrük müşaviri müşteri detayında yalnız ilgili sekmeleri görür */
+const EXTERNAL_TABS: Partial<Record<string, string[]>> = {
+  TAX_ADVISOR: ["sirket", "belgeler"],
+  CUSTOMS_BROKER: ["belgeler"],
+};
+
 export default async function TenantDetail({
   params,
   searchParams,
@@ -47,8 +53,9 @@ export default async function TenantDetail({
     select: { id: true, name: true, status: true, packageCode: true, createdAt: true, city: true },
   });
   if (!t) notFound();
-  const tabs = TABS.filter((x) => can(s.actor.role, x.perm));
-  const active = tabs.find((x) => x.key === q.sekme)?.key ?? "genel";
+  const only = EXTERNAL_TABS[s.actor.role];
+  const tabs = TABS.filter((x) => can(s.actor.role, x.perm) && (!only || only.includes(x.key)));
+  const active = tabs.find((x) => x.key === q.sekme)?.key ?? tabs[0]?.key ?? "genel";
   const ctx = { tenantId: t.id, actor: s.actor, userId: s.userId, q };
   return (
     <>

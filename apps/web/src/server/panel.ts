@@ -1,3 +1,4 @@
+import { STEP_ORDER, stepApplies } from "@avrupadasat/core/registration-rules";
 import { forTenant } from "@avrupadasat/db";
 import { effectiveStepStatus, getCompany, stepValueText } from "./company";
 import { db } from "./db";
@@ -12,10 +13,12 @@ export const SALES_UNLOCK_STEPS = ["VERGI_NO", "UST_ID"] as const;
  */
 export async function registrationState(tenantId: string) {
   const t = forTenant(db(), tenantId);
-  const [raw, c] = await Promise.all([
-    t.registrationTask.findMany({ orderBy: { step: "asc" } }),
-    getCompany(tenantId),
-  ]);
+  const [all, c] = await Promise.all([t.registrationTask.findMany(), getCompany(tenantId)]);
+  // Gerekli olmayan ve firmaya uygulanmayan (henüz başlanmamış) adımlar müşteriye gösterilmez
+  const rule = { companyForm: c.companyForm, sellsElectronics: c.sellsElectronics };
+  const raw = all
+    .filter((x) => !x.notRequired && (x.status !== "BEKLIYOR" || stepApplies(x.step, rule)))
+    .sort((a, b) => STEP_ORDER.indexOf(a.step) - STEP_ORDER.indexOf(b.step));
   const tasks = raw.map((x) => {
     const status = effectiveStepStatus(c, x.step, x.status);
     return { ...x, status, value: status === "TAMAM" ? stepValueText(c, x.step) : null };
@@ -33,7 +36,9 @@ export async function waitingList(tenantId: string) {
     t.stockItem.count(),
     t.stockItem.count({ where: { contentApprovedAt: { not: null } } }),
     t.shipment.count(),
-    t.document.count({ where: { kind: { in: ["CE_BEYAN", "SIRKET"] } } }),
+    t.document.count({
+      where: { kind: { in: ["CE_BEYAN", "TEST_RAPORU", "KOZMETIK_CPNP", "ETIKET_AMBALAJ"] } },
+    }),
     t.membership.count(),
     t.euResponsibleParty.count(),
   ]);

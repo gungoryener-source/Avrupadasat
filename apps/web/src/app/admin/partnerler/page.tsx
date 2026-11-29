@@ -1,3 +1,4 @@
+import { isExternal } from "@avrupadasat/core/roles";
 import { redirect } from "next/navigation";
 import { requireStaff } from "@/server/session";
 import { scorecards, TARGETS } from "@/server/scorecard";
@@ -33,7 +34,7 @@ export default async function PartnersPage({
   searchParams: Promise<{ gun?: string }>;
 }) {
   const s = await requireStaff("tenant.read");
-  if (s.actor.role === "PARTNER") redirect("/admin?hata=yetki");
+  if (isExternal(s.actor.role)) redirect("/admin?hata=yetki");
   const days = Math.min(365, Math.max(7, Number((await searchParams).gun ?? 30) || 30));
   const to = new Date();
   const from = new Date(to.getTime() - days * 86_400_000);

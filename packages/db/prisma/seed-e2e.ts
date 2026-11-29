@@ -17,12 +17,13 @@ const SECRETS = {
   owner: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
   partner: "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U",
   other: "KRUGKIDROVUWG2ZAMJZG653OEBTG66BA",
+  tax: "GAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQ",
 };
 
 async function user(
   email: string,
   name: string,
-  staffRole: "ADMIN" | "PARTNER" | null,
+  staffRole: "ADMIN" | "PARTNER" | "TAX_ADVISOR" | null,
   secret: string,
 ) {
   await prisma.user.deleteMany({ where: { email } });
@@ -88,6 +89,8 @@ async function main() {
     data: { userId: otherOwner.id, tenantId: other.id, role: "CLIENT_OWNER" },
   });
   await prisma.partnerAssignment.create({ data: { userId: partner.id, tenantId: tenant.id } });
+  const tax = await user("e2e-vergi@danisman.test", "Vergi Danışmanı", "TAX_ADVISOR", SECRETS.tax);
+  await prisma.partnerAssignment.create({ data: { userId: tax.id, tenantId: tenant.id } });
   await prisma.registrationTask.createMany({
     data: [
       { tenantId: tenant.id, step: "VEKALETNAME", status: "TAMAM" },
@@ -109,6 +112,7 @@ async function main() {
       admin: { email: admin.email, secret: SECRETS.admin },
       owner: { email: owner.email, secret: SECRETS.owner },
       partner: { email: partner.email, secret: SECRETS.partner },
+      tax: { email: tax.email, secret: SECRETS.tax },
       other: { email: otherOwner.email, secret: SECRETS.other },
       tenantId: tenant.id,
       otherTenantId: other.id,

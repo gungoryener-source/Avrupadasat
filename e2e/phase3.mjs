@@ -49,13 +49,20 @@ try {
 
   s = step("Belge yükleme: sahte PDF (EXE) reddediliyor, gerçek PDF kabul ediliyor");
   await op.getByLabel("Belge türü").selectOption("TICARI_FATURA");
-  await op.locator('input[name="file"]').setInputFiles(FAKE_PDF_EXE);
-  await op.getByRole("button", { name: "Yükle" }).click();
-  await op.getByText(/Desteklenmeyen dosya türü/).waitFor();
+  // Çoklu yükleme bileşeni: her dosyanın durumu ayrı satırda; içerik (sihirli bayt) sunucuda denetlenir
+  await op.locator("#file").setInputFiles(FAKE_PDF_EXE);
+  await op.getByRole("button", { name: "Yükle", exact: true }).click();
+  await op
+    .locator(".upl-err")
+    .getByText(/Desteklenmeyen dosya türü/)
+    .waitFor();
   await op.getByLabel("Belge türü").selectOption("ATR");
-  await op.locator('input[name="file"]').setInputFiles(REAL_PDF);
-  await op.getByRole("button", { name: "Yükle" }).click();
-  await op.getByText(/Belge yüklendi/).waitFor();
+  await op.locator("#file").setInputFiles(REAL_PDF);
+  await op.getByRole("button", { name: "Yükle", exact: true }).click();
+  await op
+    .locator(".upl-ok")
+    .getByText(/Yüklendi/)
+    .waitFor();
   await op.reload();
   const missText = await op.locator(".alert-err").first().textContent();
   assert(
@@ -104,6 +111,27 @@ try {
   assert(!pp.url().includes(E.otherShipmentId), "partner başka firmanın sevkiyatına girdi");
   await pp.goto(`${BASE}/admin/talepler`);
   assert(!pp.url().endsWith("/admin/talepler"), "partner talepleri görebiliyor");
+  s.ok();
+
+  s = step("Vergi danışmanı: yalnız atandığı firma, yalnız vergi/şirket ekranları");
+  const tc = await b.newContext({ locale: "tr-TR" });
+  const tp = await tc.newPage();
+  await login(tp, E.tax.email, E.password, E.tax.secret);
+  await tp.goto(`${BASE}/admin/vergi`);
+  await tp.getByRole("heading", { name: "Vergi işlemleri" }).waitFor();
+  const nav = await tp.locator("nav.sh-nav").innerText();
+  assert(!nav.includes("Siparişler") && !nav.includes("Ödemeler"), `danışman menüsü fazla: ${nav}`);
+  await tp.goto(`${BASE}/admin/musteriler/${E.otherTenantId}`);
+  assert(!tp.url().includes(E.otherTenantId), "danışman atanmadığı firmaya girdi");
+  await tp.goto(`${BASE}/admin/musteriler/${E.tenantId}`);
+  const tabs = await tp.locator("nav.tabs").innerText();
+  assert(
+    tabs.includes("Şirket") && tabs.includes("Belgeler") && !tabs.includes("Faturalama"),
+    `danışman sekmeleri: ${tabs}`,
+  );
+  await tp.goto(`${BASE}/admin/siparisler`);
+  assert(!tp.url().endsWith("/admin/siparisler"), "danışman siparişleri görebiliyor");
+  await tc.close();
   s.ok();
 
   s = step("Partner aşamayı güncelleyip mal kabulü yapıyor (2 hasarlı)");

@@ -3,13 +3,14 @@ import { fmtDate } from "@/components/AppShell";
 import { ReviewForm, StaffUploadForm } from "@/components/panel/DocForms";
 import { REVIEW_TONE } from "@/components/panel/tones";
 import { Badge, Card, EmptyState, Flash, Pager, Toolbar, pageNum } from "@/components/panel/ui";
+import { documentKindsFor } from "@avrupadasat/core/roles";
 import { DOC_KIND_LABEL, DOC_REVIEW_LABEL, listDocuments } from "@/server/documents";
 import { downloadable, SCAN_LABEL, signDownload } from "@/server/files";
 import type { TabCtx } from "./ctx";
 
 const PREVIEW = /\.(pdf|png|jpe?g)$/i;
 
-export async function DocumentsTab({ tenantId, userId, q }: TabCtx) {
+export async function DocumentsTab({ tenantId, userId, q, actor }: TabCtx) {
   const review = q.durum && q.durum in DOC_REVIEW_LABEL ? (q.durum as DocReview) : undefined;
   const kind = q.tur && q.tur in DOC_KIND_LABEL ? (q.tur as DocumentKind) : undefined;
   const r = await listDocuments(tenantId, {
@@ -18,6 +19,7 @@ export async function DocumentsTab({ tenantId, userId, q }: TabCtx) {
     kind,
     page: pageNum(q.sayfa),
     staff: true,
+    kinds: documentKindsFor(actor.role) as DocumentKind[] | null,
   });
   return (
     <div className="grid grid-main">

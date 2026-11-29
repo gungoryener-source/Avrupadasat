@@ -6,6 +6,7 @@
 import { z } from "zod";
 import {
   COMPANY_FIELD_LABEL,
+  maskIban,
   missingStepValues,
   normalizeCompanyField,
   type CompanyField,
@@ -54,6 +55,7 @@ export async function getCompany(tenantId: string, opts: { revealTax?: boolean }
     const plain = decryptField(t.taxNumberEnc);
     taxNumber = opts.revealTax ? plain : maskTail(plain);
   }
+  const ibanPlain = t.ibanEnc ? decryptField(t.ibanEnc) : null;
   const reps = Array.isArray(t.representatives) ? (t.representatives as Representative[]) : [];
   return {
     id: t.id,
@@ -66,6 +68,12 @@ export async function getCompany(tenantId: string, opts: { revealTax?: boolean }
     vatId: t.vatId,
     eoriNumber: t.eoriNumber,
     lucidNumber: t.lucidNumber,
+    weeeNumber: t.weeeNumber,
+    /** IBAN yalnız maskeli (son 4) */
+    iban: ibanPlain ? maskIban(ibanPlain) : null,
+    vatFrequency: t.vatFrequency as "MONTHLY" | "QUARTERLY" | null,
+    intraEuSupplies: t.intraEuSupplies,
+    sellsElectronics: t.sellsElectronics,
     taxNumber,
     registeredAt: t.registeredAt,
     status: t.status,
@@ -101,6 +109,8 @@ export function stepValues(c: Awaited<ReturnType<typeof getCompany>>) {
     vatId: c.vatId ?? "",
     eoriNumber: c.eoriNumber ?? "",
     lucidNumber: c.lucidNumber ?? "",
+    weeeNumber: c.weeeNumber ?? "",
+    iban: "",
   };
 }
 
@@ -117,6 +127,8 @@ export function stepGaps(
     vatId: c.vatId,
     eoriNumber: c.eoriNumber,
     lucidNumber: c.lucidNumber,
+    weeeNumber: c.weeeNumber,
+    iban: c.iban,
   };
   const out = new Map<RegistrationStepKey, string[]>();
   for (const s of steps)
@@ -149,6 +161,10 @@ export function stepValueText(
       return c.eoriNumber;
     case "LUCID":
       return c.lucidNumber;
+    case "WEEE":
+      return c.weeeNumber;
+    case "BANKA":
+      return c.iban;
     default:
       return null;
   }
@@ -177,6 +193,10 @@ const companyInput = z.object({
   taxNumber: z.string().trim().max(30).optional(),
   eoriNumber: officialField("eoriNumber"),
   lucidNumber: officialField("lucidNumber"),
+  weeeNumber: officialField("weeeNumber"),
+  vatFrequency: z.enum(["MONTHLY", "QUARTERLY"]).optional(),
+  intraEuSupplies: z.boolean().optional(),
+  sellsElectronics: z.boolean().optional(),
   registeredAt: z.union([z.literal(""), z.coerce.date()]).optional(),
   status: z.enum(["ONBOARDING", "ACTIVE", "PAUSED", "CLOSED"]).optional(),
   representatives: z
@@ -210,9 +230,13 @@ export async function updateCompany(
     "vatId",
     "eoriNumber",
     "lucidNumber",
+    "weeeNumber",
   ] as const)
     if (d[k] !== undefined) data[k] = d[k] || null;
   if (d.companyForm) data.companyForm = d.companyForm;
+  if (d.vatFrequency) data.vatFrequency = d.vatFrequency;
+  if (d.intraEuSupplies !== undefined) data.intraEuSupplies = d.intraEuSupplies;
+  if (d.sellsElectronics !== undefined) data.sellsElectronics = d.sellsElectronics;
   if (d.status) data.status = d.status;
   if (d.registeredAt !== undefined)
     data.registeredAt = d.registeredAt === "" ? null : d.registeredAt;

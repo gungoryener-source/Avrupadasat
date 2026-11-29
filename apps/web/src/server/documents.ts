@@ -1,3 +1,4 @@
+import { canAccessTenant, documentKindsFor, isExternal, type Actor } from "@avrupadasat/core/roles";
 import type { DocReview, DocumentKind, Prisma } from "@avrupadasat/db";
 import { forTenant } from "@avrupadasat/db";
 import { audit } from "./audit";
@@ -15,18 +16,8 @@ import {
 import { notifyStaff, notifyTenant } from "./notifications";
 import { getObject, putObject } from "./storage";
 
-export const DOC_KIND_LABEL: Record<DocumentKind, string> = {
-  TICARI_FATURA: "Ticari fatura",
-  CEKI_LISTESI: "Çeki listesi",
-  ATR: "A.TR dolaşım belgesi",
-  CMR: "CMR",
-  CE_BEYAN: "CE uygunluk beyanı",
-  SIRKET: "Şirket belgesi",
-  VERGI: "Vergi belgesi",
-  MUHASEBE: "Muhasebe belgesi",
-  SOZLESME: "Sözleşme",
-  DIGER: "Diğer",
-};
+/** Belge türü etiketleri ve grupları — tek kaynak @avrupadasat/core/documents (istemci de kullanır) */
+export { DOC_KIND_GROUPS, DOC_KIND_LABEL } from "@avrupadasat/core/documents";
 
 export const DOC_REVIEW_LABEL: Record<DocReview, string> = {
   PENDING: "Onay bekliyor",
@@ -187,11 +178,14 @@ export interface DocFilter {
   sort?: "new" | "old" | "name" | "expires";
   /** Ekip görünümü: iç belgeler de listelenir */
   staff?: boolean;
+  /** Dış kullanıcı: yalnız rolüne ait belge türleri, iç belgeler hariç */
+  kinds?: readonly DocumentKind[] | null;
 }
 
 function docWhere(f: DocFilter): Prisma.DocumentWhereInput {
   const soon = new Date(Date.now() + 30 * 86400_000);
   return {
+    ...(f.kinds ? { AND: [{ kind: { in: [...f.kinds] } }, { internal: false }] } : {}),
     ...(f.kind ? { kind: f.kind } : {}),
     ...(f.review ? { review: f.review } : {}),
     ...(f.expiring ? { expiresAt: { lte: soon } } : {}),
@@ -228,10 +222,39 @@ export async function listDocuments(tenantId: string, f: DocFilter = {}) {
 }
 
 /** Ekip: onay kuyruğu (tüm firmalar) */
-export async function listPendingDocuments(f: DocFilter = {}) {
+/**
+ * Belge erişim kuralı (ekip/dış kullanıcı): firma kapsamı + rolün görebileceği belge türleri.
+ * Dış kullanıcılar (vergi danışmanı, gümrük müşaviri, depo ortağı) yalnız atandıkları firmaların,
+ * yalnız rollerine ait türdeki belgelerini görür; iç (ekip) belgelerini görmez.
+ */
+export function canSeeDocument(
+  actor: Actor,
+  doc: { tenantId: string; kind: DocumentKind; internal: boolean },
+): boolean {
+  if (!canAccessTenant(actor, doc.tenantId)) return false;
+  const kinds = documentKindsFor(actor.role);
+  if (kinds && (!kinds.includes(doc.kind) || doc.internal)) return false;
+  return true;
+}
+
+/** Liste sorgusu için aynı kural */
+export function documentScope(actor: Actor): Prisma.DocumentWhereInput {
+  const kinds = documentKindsFor(actor.role);
+  if (!isExternal(actor.role) && !kinds) return {};
+  return {
+    tenantId: { in: [...(actor.partnerTenantIds ?? [])] },
+    ...(kinds ? { kind: { in: kinds as DocumentKind[] }, internal: false } : {}),
+  };
+}
+
+export async function listPendingDocuments(f: DocFilter = {}, actor?: Actor) {
   const size = f.pageSize ?? 25;
   const page = Math.max(1, f.page ?? 1);
-  const where = { ...docWhere(f), review: f.review ?? ("PENDING" as DocReview) };
+  const where = {
+    ...docWhere(f),
+    ...(actor ? documentScope(actor) : {}),
+    review: f.review ?? ("PENDING" as DocReview),
+  };
   const [items, total] = await Promise.all([
     db().document.findMany({
       where,
@@ -248,6 +271,8 @@ export async function listPendingDocuments(f: DocFilter = {}) {
 /** Ekip: belgeyi onayla/reddet; müşteriye bildirim */
 export async function reviewDocument(args: {
   actorUserId: string;
+  /** Verilirse firma ve belge türü yetkisi denetlenir (dış kullanıcılar için zorunlu) */
+  actor?: Actor;
   id: string;
   decision: "APPROVED" | "REJECTED";
   note?: string;
@@ -255,7 +280,8 @@ export async function reviewDocument(args: {
   ip?: string | null;
 }) {
   const doc = await db().document.findUnique({ where: { id: args.id } });
-  if (!doc) return { ok: false as const, error: "Belge bulunamadı" };
+  if (!doc || (args.actor && !canSeeDocument(args.actor, doc)))
+    return { ok: false as const, error: "Belge bulunamadı" };
   if (args.decision === "REJECTED" && !args.note?.trim())
     return { ok: false as const, error: "Ret nedeni yazın; müşteri bu açıklamayı görür" };
   await db().document.update({

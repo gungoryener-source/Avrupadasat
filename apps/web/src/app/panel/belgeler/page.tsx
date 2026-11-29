@@ -37,6 +37,7 @@ export default async function DocsPage({
   const s = await requireClient("shipment.read");
   const q = sp(await searchParams);
   const kind = q.tur && q.tur in DOC_KIND_LABEL ? (q.tur as DocumentKind) : undefined;
+  const upKind = q.yukle && q.yukle in DOC_KIND_LABEL ? (q.yukle as DocumentKind) : undefined;
   const review = q.durum && q.durum in DOC_REVIEW_LABEL ? (q.durum as DocReview) : undefined;
   const sort = (
     SORT_OPTS.some((o) => o.value === q.sirala) ? q.sirala : "new"
@@ -57,8 +58,14 @@ export default async function DocsPage({
         title="Belgelerim"
         desc="Şirket, ürün, vergi ve sevkiyat belgeleriniz. Yüklediğiniz belgeler ekibimizce kontrol edilip onaylanır."
       />
-      <div className="pc" style={{ marginBottom: 16 }}>
-        <UploadForm defaultKind={kind ?? "CE_BEYAN"} />
+      <div className="pc" id="yukle" style={{ marginBottom: 16, scrollMarginTop: 80 }}>
+        {upKind && (
+          <p className="alert-info" style={{ marginTop: 0 }}>
+            Yüklenecek belge: <b>{DOC_KIND_LABEL[upKind]}</b>
+          </p>
+        )}
+        {/* ?yukle=TUR: görev ve kuruluş adımlarından gelen bağlantı türü önceden seçer */}
+        <UploadForm key={upKind ?? kind ?? "CE_BEYAN"} defaultKind={upKind ?? kind ?? "CE_BEYAN"} />
       </div>
       <Toolbar
         q={q.q}

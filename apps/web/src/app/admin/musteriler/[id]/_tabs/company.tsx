@@ -1,3 +1,4 @@
+import { STEP_ORDER, STEP_RULE_NOTE, stepApplies } from "@avrupadasat/core/registration-rules";
 import { can } from "@avrupadasat/core/roles";
 import { forTenant } from "@avrupadasat/db";
 import { fmtDate } from "@/components/AppShell";
@@ -13,7 +14,10 @@ import {
   stepValues,
   TAX_KIND_LABEL,
 } from "@/server/company";
+import { staffOptions } from "@/server/admin-data";
 import { db } from "@/server/db";
+import { DOC_KIND_LABEL } from "@/server/documents";
+import { ensureRegistrationSteps } from "@/server/registration";
 import { STEP_LABEL, STEP_STATUS } from "@/server/labels";
 import { CompanyForm } from "./CompanyForm";
 import { RegistrationStepForm } from "./RegistrationStepForm";
@@ -21,11 +25,27 @@ import type { TabCtx } from "./ctx";
 
 export async function CompanyTab({ tenantId, actor }: TabCtx) {
   const manage = can(actor.role, "tenant.manage");
-  const [c, steps, filings] = await Promise.all([
+  // Şirket türü / elektronik değiştiyse yeni uygulanan adımlar eklenir
+  if (manage) await ensureRegistrationSteps(tenantId);
+  const [c, rawSteps, filings, staff, docs] = await Promise.all([
     getCompany(tenantId),
-    forTenant(db(), tenantId).registrationTask.findMany({ orderBy: { step: "asc" } }),
+    forTenant(db(), tenantId).registrationTask.findMany(),
     can(actor.role, "tax.read") ? listFilings(tenantId) : Promise.resolve([]),
+    manage ? staffOptions() : Promise.resolve([]),
+    manage
+      ? forTenant(db(), tenantId).document.findMany({
+          orderBy: { createdAt: "desc" },
+          take: 100,
+          select: { id: true, filename: true, kind: true },
+        })
+      : Promise.resolve([]),
   ]);
+  const steps = rawSteps.sort((a, b) => STEP_ORDER.indexOf(a.step) - STEP_ORDER.indexOf(b.step));
+  const rule = { companyForm: c.companyForm, sellsElectronics: c.sellsElectronics };
+  const docOpts = docs.map((d) => ({
+    value: d.id,
+    label: `${DOC_KIND_LABEL[d.kind]} · ${d.filename}`,
+  }));
   const taxWrite = can(actor.role, "tax.write");
   const gaps = stepGaps(c, steps);
   const values = stepValues(c);
@@ -117,32 +137,59 @@ export async function CompanyTab({ tenantId, actor }: TabCtx) {
       </div>
       <Card title="Kuruluş ve kayıt adımları">
         <ul className="ls">
-          {steps.map((r) => (
-            <li key={r.id} style={{ display: "block" }}>
-              <div className="ls-main" style={{ marginBottom: 6 }}>
-                <b>{STEP_LABEL[r.step]}</b>
-                {r.updatedAt && <small>Güncellendi {fmtDate(r.updatedAt)}</small>}
-              </div>
-              {gaps.has(r.step) && (
-                <p className="alert-warn" style={{ margin: "0 0 8px", fontSize: 13 }}>
-                  &quot;Tamam&quot; görünüyor ama şirket kaydında eksik:{" "}
-                  {gaps.get(r.step)!.join(", ")}. Müşteri bu bilgiyi göremez; lütfen girin.
-                </p>
-              )}
-              {manage ? (
-                <RegistrationStepForm
-                  tenantId={tenantId}
-                  step={r.step}
-                  status={r.status}
-                  note={r.note}
-                  values={values}
-                  taxHint={c.taxNumber}
-                />
-              ) : (
-                <Badge>{STEP_STATUS[r.status]}</Badge>
-              )}
-            </li>
-          ))}
+          {steps.map((r) => {
+            const applies = stepApplies(r.step, rule);
+            return (
+              <li
+                key={r.id}
+                style={{ display: "block", opacity: r.notRequired || !applies ? 0.6 : 1 }}
+              >
+                <div className="ls-main" style={{ marginBottom: 6 }}>
+                  <b>
+                    {STEP_LABEL[r.step]}{" "}
+                    {r.notRequired ? (
+                      <Badge>Gerekli değil</Badge>
+                    ) : !applies ? (
+                      <Badge>Bu firma türüne uygulanmıyor</Badge>
+                    ) : null}
+                  </b>
+                  <small>
+                    {STEP_RULE_NOTE[r.step] ? `${STEP_RULE_NOTE[r.step]} · ` : ""}
+                    {r.dueAt ? `Hedef ${fmtDate(r.dueAt)} · ` : ""}
+                    {r.assigneeId
+                      ? `Sorumlu: ${staff.find((x) => x.value === r.assigneeId)?.label ?? "—"} · `
+                      : ""}
+                    Güncellendi {fmtDate(r.updatedAt)}
+                  </small>
+                </div>
+                {gaps.has(r.step) && (
+                  <p className="alert-warn" style={{ margin: "0 0 8px", fontSize: 13 }}>
+                    &quot;Tamam&quot; görünüyor ama şirket kaydında eksik:{" "}
+                    {gaps.get(r.step)!.join(", ")}. Müşteri bu bilgiyi göremez; lütfen girin.
+                  </p>
+                )}
+                {manage ? (
+                  <RegistrationStepForm
+                    tenantId={tenantId}
+                    step={r.step}
+                    status={r.status}
+                    note={r.note}
+                    values={values}
+                    taxHint={c.taxNumber}
+                    ibanHint={c.iban}
+                    dueAt={r.dueAt ? r.dueAt.toISOString().slice(0, 10) : ""}
+                    assigneeId={r.assigneeId}
+                    documentId={r.documentId}
+                    notRequired={r.notRequired}
+                    staff={staff}
+                    docs={docOpts}
+                  />
+                ) : (
+                  <Badge>{STEP_STATUS[r.status]}</Badge>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </Card>
     </div>

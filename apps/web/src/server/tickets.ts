@@ -3,7 +3,7 @@
  * iç notlar (internal) müşteri sorgularında hiçbir zaman seçilmez.
  */
 import { z } from "zod";
-import { canAccessTenant, type Actor, STAFF_ROLES } from "@avrupadasat/core/roles";
+import { type Actor, canAccessTenant, isExternal, STAFF_ROLES } from "@avrupadasat/core/roles";
 import { forTenant, type Priority, type TicketStatus } from "@avrupadasat/db";
 import { audit } from "./audit";
 import { db } from "./db";
@@ -194,7 +194,7 @@ export async function listAllTickets(f: TicketFilter = {}) {
  * Başka firmanın talebi müşteriye null döner (404).
  */
 export async function getTicket(actor: Actor, id: string) {
-  const staff = isStaff(actor) || actor.role === "PARTNER";
+  const staff = isStaff(actor) || isExternal(actor.role);
   const ticket = await db().ticket.findUnique({
     where: { id },
     include: {
@@ -206,7 +206,7 @@ export async function getTicket(actor: Actor, id: string) {
     },
   });
   if (!ticket || !canAccessTenant(actor, ticket.tenantId)) return null;
-  if (actor.role === "PARTNER") return null;
+  if (isExternal(actor.role)) return null;
   const userIds = [
     ...new Set([...ticket.messages.map((m) => m.authorId), ticket.assigneeId ?? ""]),
   ].filter(Boolean);
@@ -231,7 +231,7 @@ export async function replyTicket(
   ip?: string | null,
 ): Promise<Result> {
   const ticket = await db().ticket.findUnique({ where: { id } });
-  if (!ticket || !canAccessTenant(actor, ticket.tenantId) || actor.role === "PARTNER")
+  if (!ticket || !canAccessTenant(actor, ticket.tenantId) || isExternal(actor.role))
     return { ok: false, error: "Talep bulunamadı" };
   const p = replyInput.safeParse(input);
   if (!p.success)

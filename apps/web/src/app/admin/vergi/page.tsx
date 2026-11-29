@@ -16,7 +16,7 @@ import {
   sp,
 } from "@/components/panel/ui";
 import { IconReceipt } from "@/components/site/Icons";
-import { tenantOptions } from "@/server/admin-data";
+import { tenantOptions, tenantScope } from "@/server/admin-data";
 import { nowMs } from "@/server/clock";
 import { TAX_KIND_LABEL } from "@/server/company";
 import { db } from "@/server/db";
@@ -38,6 +38,7 @@ export default async function AdminTax({
   const size = 30;
   const now = new Date(nowMs());
   const in14 = new Date(nowMs() + 14 * 86400_000);
+  const scope = tenantScope(s.actor);
   const where: Prisma.TaxFilingWhereInput = {
     ...(q.durum === "tumu"
       ? {}
@@ -45,7 +46,8 @@ export default async function AdminTax({
         ? { status: q.durum as WorkStatus }
         : { status: { not: "COMPLETED" } }),
     ...(q.tur && q.tur in TAX_KIND_LABEL ? { kind: q.tur } : {}),
-    ...(tenants.some((t) => t.value === q.firma) ? { tenantId: q.firma } : {}),
+    // Dış kullanıcı (vergi danışmanı) yalnız atandığı firmalar
+    ...tenantScope(s.actor, tenants.some((t) => t.value === q.firma) ? q.firma : undefined),
     ...(q.q ? { period: { contains: q.q } } : {}),
   };
   const [items, total, overdue, soon, attention] = await Promise.all([
@@ -57,11 +59,13 @@ export default async function AdminTax({
       skip: (page - 1) * size,
     }),
     db().taxFiling.count({ where }),
-    db().taxFiling.count({ where: { status: { not: "COMPLETED" }, dueAt: { lt: now } } }),
     db().taxFiling.count({
-      where: { status: { not: "COMPLETED" }, dueAt: { gte: now, lte: in14 } },
+      where: { ...scope, status: { not: "COMPLETED" }, dueAt: { lt: now } },
     }),
-    db().taxFiling.count({ where: { status: "ATTENTION" } }),
+    db().taxFiling.count({
+      where: { ...scope, status: { not: "COMPLETED" }, dueAt: { gte: now, lte: in14 } },
+    }),
+    db().taxFiling.count({ where: { ...scope, status: "ATTENTION" } }),
   ]);
   return (
     <>
