@@ -157,6 +157,48 @@ try {
   assert(text.includes("Elle / B2B"), "elle sipariş CSV'de yok");
   s.ok();
 
+  s = step("Alıcı /retoure: sipariş no + PLZ doğrulama, iade bildirimi; depo teslim alıyor");
+  // Elle siparişi kargola (takip no ile)
+  await ap.goto(`${BASE}/admin/siparisler`);
+  const mrow = ap.locator("tbody tr", { hasText: "Muster Handels GmbH" }).first();
+  const mext = (await mrow.locator(".mono").first().textContent()).trim();
+  await mrow.getByLabel(`${mext} takip no`).fill("00340434169999999999");
+  await mrow.getByRole("button", { name: "Kargolandı" }).click();
+  await ap.waitForTimeout(800);
+  const buyer = await (await browser()).newPage();
+  await buyer.goto(`${BASE}/retoure`);
+  await buyer.locator("#rt-order").fill(mext);
+  await buyer.locator("#rt-zip").fill("99999");
+  await buyer.getByRole("button", { name: "Bestellung suchen" }).click();
+  await buyer.getByText(/keine Bestellung mit dieser Bestellnummer/).waitFor();
+  assert((await buyer.locator("#rt-order").inputValue()) === mext, "sipariş no silindi");
+  await buyer.locator("#rt-zip").fill("10115");
+  await buyer.getByRole("button", { name: "Bestellung suchen" }).click();
+  await buyer.getByText(/^Verkäufer:/).waitFor();
+  assert(/\/retoure\/[a-z0-9]+\.\d+\./i.test(buyer.url()), `retoure adresi ${buyer.url()}`);
+  const qtySel = buyer.locator('select[aria-label$=" Menge"]').first();
+  await qtySel.selectOption("1");
+  await buyer.locator('select[aria-label$=" Rückgabegrund"]').first().selectOption("SIZE");
+  await buyer.getByRole("button", { name: "Rücksendung anmelden" }).click();
+  await buyer.getByRole("heading", { name: "Rücksendung angemeldet" }).waitFor();
+  const rma = (await buyer.locator("b.mono").first().textContent()).trim();
+  assert(/^R-[2-9A-HJ-NP-Z]{8}$/.test(rma), `iade kodu ${rma}`);
+  await buyer.context().browser().close();
+  await ap.goto(`${BASE}/admin/iadeler`);
+  const rrow = ap.locator("tr", { hasText: rma });
+  await rrow.getByText("Beden / ölçü").waitFor();
+  await rrow.getByRole("button", { name: "Teslim alındı" }).click();
+  await ap.waitForTimeout(800);
+  assert((await ap.locator("tr", { hasText: rma }).count()) === 0, "iade yolda listesinde kaldı");
+  await ap
+    .locator("tbody tr", { hasText: "Beden / ölçü" })
+    .getByRole("button", { name: "İşle" })
+    .waitFor();
+  await op.goto(`${BASE}/panel/iadeler`);
+  await op.getByText("Son 90 gün: ürün başına iade oranı").waitFor();
+  await op.locator("li", { hasText: "Beden / ölçü" }).first().waitFor();
+  s.ok();
+
   s = step("İade kaydı ve işleme (satılabilir → stoğa dönüyor)");
   await ap.goto(`${BASE}/admin/iadeler`);
   await ap.locator("summary", { hasText: "İade kaydet" }).click();
