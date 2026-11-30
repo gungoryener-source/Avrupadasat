@@ -686,6 +686,8 @@ export async function processReturn(
   const r = await t.returnItem.findFirst({ where: { id: returnId } });
   if (!r) return { ok: false, reason: "İade bulunamadı" };
   if (r.status === "PROCESSED") return { ok: false, reason: "İade zaten işlendi" };
+  if (r.status === "REQUESTED")
+    return { ok: false, reason: "Paket henüz teslim alınmadı (önce 'Teslim alındı')" };
   await db().$transaction(async (tx) => {
     let returnLot: LotRef | null = null;
     if (condition !== "DAMAGED") {

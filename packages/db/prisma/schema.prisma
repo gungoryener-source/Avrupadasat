@@ -767,10 +767,11 @@ model Order {
   returnedAt        DateTime?
   createdAt         DateTime     @default(now())
 
-  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  lines      OrderLine[]
-  workOrders WorkOrder[]
-  returns    ReturnItem[]
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lines          OrderLine[]
+  workOrders     WorkOrder[]
+  returns        ReturnItem[]
+  returnRequests ReturnRequest[]
 
   @@unique([tenantId, channel, externalId])
   @@index([tenantId, status, orderedAt])
@@ -820,21 +821,75 @@ enum ReturnCondition {
   DAMAGED
 }
 
+/// İade nedeni (alıcının /retoure sayfasında seçtiği; etiketler core/returns)
+enum ReturnReason {
+  DEFECTIVE
+  DAMAGED_IN_TRANSIT
+  WRONG_ITEM
+  NOT_AS_DESCRIBED
+  SIZE
+  CHANGED_MIND
+  LATE
+  OTHER
+}
+
+/// Alıcının iade talebi (RMA). Ürün depoya ulaşınca kalemler REQUESTED → RECEIVED olur.
+model ReturnRequest {
+  id         String    @id @default(cuid())
+  tenantId   String
+  orderId    String
+  /// Alıcıya gösterilen iade kodu (pakete yazılır)
+  rmaCode    String    @unique
+  /// İsteğe bağlı bildirim adresi (şifreli)
+  emailEnc   String?
+  comment    String?
+  createdAt  DateTime  @default(now())
+  receivedAt DateTime?
+
+  order  Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  items  ReturnItem[]
+  photos ReturnPhoto[]
+
+  @@index([tenantId, createdAt])
+}
+
+model ReturnPhoto {
+  id         String   @id @default(cuid())
+  tenantId   String
+  requestId  String
+  storageKey String
+  mime       String
+  sizeBytes  Int
+  /// clean | skipped | pending (karantina) | infected
+  scanStatus String
+  createdAt  DateTime @default(now())
+
+  request ReturnRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([scanStatus])
+}
+
 model ReturnItem {
   id          String           @id @default(cuid())
   tenantId    String
   orderId     String?
+  requestId   String?
   sku         String
   quantity    Int
   reason      String?
+  reasonCode  ReturnReason?
   condition   ReturnCondition?
+  /// REQUESTED (alıcı bildirdi, yolda) → RECEIVED (depoda) → işlendi (processedAt)
   status      String           @default("RECEIVED")
   processedAt DateTime?
   createdAt   DateTime         @default(now())
 
-  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  order   Order?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  request ReturnRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, status])
+  @@index([tenantId, sku])
 }
 
 /// Üçüncü taraf masrafları (noter, kargo, gümrük) — faturaya birebir yansır

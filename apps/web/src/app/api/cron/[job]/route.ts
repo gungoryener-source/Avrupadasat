@@ -1,5 +1,6 @@
 import { snapshotStorage } from "@/server/billing";
 import { db } from "@/server/db";
+import { rescanReturnPhotos } from "@/server/returns";
 import { rescanPending } from "@/server/documents";
 import { runOutbox } from "@/server/outbox";
 import { syncOrders } from "@/server/orders";
@@ -20,7 +21,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ job: st
     return new Response("Yetkisiz", { status: 401 });
   const { job } = await params;
   if (job === "outbox") return Response.json(await runOutbox());
-  if (job === "tarama") return Response.json(await rescanPending(100));
+  if (job === "tarama")
+    return Response.json({
+      documents: await rescanPending(100),
+      returnPhotos: await rescanReturnPhotos(100),
+    });
   if (job === "hatirlatmalar") return Response.json(await runReminders());
   if (job === "snapshot") return Response.json({ tenants: await snapshotStorage() });
   if (job === "sync") {

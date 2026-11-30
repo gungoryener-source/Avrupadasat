@@ -60,6 +60,11 @@ export function sha256Buf(buf: Buffer): string {
 
 /* ---------- Süreli imzalı indirme bağlantısı ---------- */
 
+/** İmza anahtarı (AUTH_SECRET); süreli bağlantılar için ortak */
+export function signingSecret(): string {
+  return secret();
+}
+
 function secret(): string {
   const s = process.env.AUTH_SECRET;
   if (!s || s.length < 32) {
