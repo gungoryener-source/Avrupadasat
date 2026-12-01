@@ -8,6 +8,7 @@ import { can, isExternal, type Actor } from "@avrupadasat/core/roles";
 import { packages, type PackageCode } from "@avrupadasat/core/pricing";
 import type { StaffRole } from "@avrupadasat/db";
 import { audit } from "./audit";
+import { changePackage as changeSubscription } from "./subscriptions";
 import { issueToken } from "./auth";
 import { db } from "./db";
 import { notifyTenant } from "./notifications";
@@ -142,8 +143,8 @@ export async function setStaffDisabled(
 }
 
 /**
- * Paket değişikliği: yalnız kayıt güncellenir; ödeme tahsil edilmez/simüle edilmez.
- * Fark faturası, bir sonraki dönem faturası hazırlanırken muhasebe tarafından düzenlenir.
+ * Paket değişikliği (ekip): geçerlilik kontrolü burada, kayıt server/subscriptions'ta
+ * (abonelik geçmişi, yürürlük tarihi, faturada kıst).
  */
 export async function changePackage(
   actor: Actor,
@@ -151,6 +152,7 @@ export async function changePackage(
   code: unknown,
   note: string,
   ip?: string | null,
+  immediate = false,
 ): Promise<R> {
   if (!can(actor.role, "subscription.manage")) return { ok: false, error: "Yetki yok" };
   const c = z
@@ -158,27 +160,8 @@ export async function changePackage(
     .nullable()
     .safeParse(code === "" ? null : code);
   if (!c.success) return { ok: false, error: "Geçersiz paket" };
-  const t = await db().tenant.findUnique({ where: { id: tenantId } });
-  if (!t) return { ok: false, error: "Firma bulunamadı" };
-  if (t.packageCode === c.data) return { ok: true };
-  await db().tenant.update({ where: { id: tenantId }, data: { packageCode: c.data } });
-  await audit({
-    actorUserId: actor.userId,
-    tenantId,
-    action: "subscription.changed",
-    entity: "Tenant",
-    entityId: tenantId,
-    meta: { from: t.packageCode, to: c.data, note: note.slice(0, 300) || undefined },
-    ip,
-  });
-  await notifyTenant(tenantId, {
-    type: "subscription",
-    title: c.data ? `Paketiniz güncellendi: ${packages[c.data].name}` : "Paket kaydınız kaldırıldı",
-    body: "Faturalandırmaya etkisini muhasebe ekibimiz sizinle paylaşır.",
-    href: "/panel/abonelik",
-    email: true,
-  });
-  return { ok: true };
+  const r = await changeSubscription(actor, tenantId, c.data, note, { immediate, ip });
+  return r.ok ? { ok: true } : r;
 }
 
 /**

@@ -98,6 +98,14 @@ export function parseAsnLines(text: string): {
 
 export async function createAsn(tenantId: string, input: AsnInput, actorUserId: string) {
   const data = asnInput.parse(input);
+  const hold = await db().tenant.findUnique({
+    where: { id: tenantId },
+    select: { billingHold: true },
+  });
+  if (hold?.billingHold)
+    throw new Error(
+      "Ödeme gecikmesi nedeniyle yeni sevkiyat bildirimi geçici olarak durduruldu. Açık faturanız ödenince açılır.",
+    );
   await assertEuPartyForInbound(tenantId);
   const t = forTenant(db(), tenantId);
   if (await t.shipment.findFirst({ where: { reference: data.reference } })) {

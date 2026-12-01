@@ -10,7 +10,9 @@ import { Submit } from "@/components/Submit";
 import { db } from "@/server/db";
 import { INVOICE_STATUS } from "@/server/labels-ops";
 import { requireClient } from "@/server/session";
-import { requestPlanChangeAction } from "../portal-actions";
+import { requestCancelAction, requestPlanChangeAction } from "../portal-actions";
+import { paymentProvider } from "@/server/payments";
+import { cancellationEnd, NOTICE_MONTHS, REMINDER_LABEL } from "@avrupadasat/core/subscription";
 
 export const metadata = { title: "Abonelik ve Ödemeler" };
 
@@ -26,7 +28,14 @@ export default async function SubscriptionPage() {
   const [tenant, invoices, contract] = await Promise.all([
     db().tenant.findUniqueOrThrow({
       where: { id: s.actor.tenantId },
-      select: { packageCode: true, status: true },
+      select: {
+        packageCode: true,
+        status: true,
+        cancelRequestedAt: true,
+        cancelEffectiveOn: true,
+        billingHold: true,
+        billingHoldReason: true,
+      },
     }),
     t.invoice
       .findMany({
@@ -37,6 +46,8 @@ export default async function SubscriptionPage() {
       .then((r) => r.map(withAmounts)),
     t.contract.findFirst({ orderBy: { signedAt: "desc" } }),
   ]);
+  const spans = await t.subscriptionPeriod.findMany({ orderBy: { startsOn: "desc" }, take: 12 });
+  const pay = paymentProvider();
   const code = tenant.packageCode as keyof typeof packages | null;
   const plan = code ? packages[code] : null;
   const monthly =
@@ -45,7 +56,11 @@ export default async function SubscriptionPage() {
       : code === "PAZARA_GIRIS"
         ? packages.PAZARA_GIRIS.monthly
         : 0;
-  const open = invoices.filter((i) => i.status === "ISSUED");
+  const open = invoices.filter((i) => i.status === "ISSUED" && i.kind === "INVOICE");
+  const payInfo = open[0]
+    ? pay.instructions({ number: open[0].number!, grossCents: open[0].grossCents })
+    : null;
+  const dayFmt = (d: Date) => d.toLocaleDateString("tr-TR", { timeZone: "UTC" });
   const openTotal = open.reduce((a, i) => a + i.grossCents, 0);
   const now = new Date();
   // Aylık faturalar dönem sonunda kesilir: bir sonraki fatura ayın ilk iş günlerinde
@@ -57,6 +72,13 @@ export default async function SubscriptionPage() {
         title="Abonelik ve Ödemeler"
         desc="Paketiniz, faturalarınız ve ödeme durumunuz."
       />
+      {tenant.billingHold && (
+        <p className="alert-err" role="alert">
+          Ödeme gecikmesi nedeniyle yeni sevkiyat bildirimi geçici olarak durduruldu
+          {tenant.billingHoldReason ? ` (${tenant.billingHoldReason})` : ""}. Açık faturanız
+          ödenince açılır. Depodaki siparişleriniz gönderilmeye devam eder.
+        </p>
+      )}
       <div className="grid grid-main">
         <div className="stack">
           <Card title="Aktif paket">
@@ -85,7 +107,7 @@ export default async function SubscriptionPage() {
                       : "Aylık ücret yok"}
                   </dd>
                   <dt>Fesih</dt>
-                  <dd>1 ay önceden bildirimle</dd>
+                  <dd>{NOTICE_MONTHS} ay önceden bildirimle, ay sonunda</dd>
                 </dl>
               </>
             ) : (
@@ -144,8 +166,10 @@ export default async function SubscriptionPage() {
                             {i.status === "PAID"
                               ? `Ödendi ${fmtDate(i.paidAt)}`
                               : i.status === "ISSUED" && i.dueAt && +i.dueAt < +now
-                                ? "Vadesi geçti"
-                                : INVOICE_STATUS[i.status][0]}
+                                ? `Vadesi geçti${i.reminderLevel ? ` · ${REMINDER_LABEL[i.reminderLevel as 1 | 2 | 3]}` : ""}`
+                                : i.kind === "CREDIT_NOTE"
+                                  ? "İptal faturası"
+                                  : INVOICE_STATUS[i.status][0]}
                           </Badge>
                         </td>
                       </tr>
@@ -164,19 +188,91 @@ export default async function SubscriptionPage() {
               <dt>Açık tutar</dt>
               <dd>{formatEur(openTotal, { decimals: true })}</dd>
               <dt>Ödeme yöntemi</dt>
-              <dd>Banka havalesi (fatura üzerindeki IBAN)</dd>
+              <dd>Banka havalesi</dd>
+              {payInfo && (
+                <>
+                  <dt>Alıcı</dt>
+                  <dd>{payInfo.accountHolder || "—"}</dd>
+                  <dt>IBAN</dt>
+                  <dd className="mono">{payInfo.iban || "—"}</dd>
+                  {payInfo.bic && (
+                    <>
+                      <dt>BIC</dt>
+                      <dd className="mono">{payInfo.bic}</dd>
+                    </>
+                  )}
+                  <dt>Açıklama</dt>
+                  <dd className="mono">{payInfo.reference}</dd>
+                </>
+              )}
             </dl>
             <p className="muted" style={{ fontSize: 12.5, margin: "12px 0 0" }}>
-              Online kart ödemesi henüz bağlı değil. Ödemeniz bankaya ulaştığında muhasebe ekibimiz
-              faturayı &quot;Ödendi&quot; olarak işaretler.
+              Her fatura için açıklamaya fatura numarasını yazın. Ödemeniz bankaya ulaştığında
+              muhasebe ekibimiz faturayı &quot;Ödendi&quot; olarak işaretler. Vadeden 3 gün sonra
+              hatırlatma, 14 ve 28 gün sonra ihtar e-postası gönderilir.
             </p>
+          </Card>
+          {spans.length > 0 && (
+            <Card title="Abonelik geçmişi">
+              <ul className="ls">
+                {spans.map((sp) => (
+                  <li key={sp.id}>
+                    <div className="ls-main">
+                      <span>{sp.packageCode ? packages[sp.packageCode].name : "Paket yok"}</span>
+                      <small>
+                        {dayFmt(sp.startsOn)} –{" "}
+                        {sp.endsOn ? dayFmt(new Date(+sp.endsOn - 86_400_000)) : "devam ediyor"}
+                        {+sp.startsOn > +now && " (ileri tarihli)"}
+                      </small>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          <Card title="Fesih">
+            {tenant.cancelEffectiveOn ? (
+              <p style={{ margin: 0 }}>
+                Fesih onaylandı. Hizmetiniz{" "}
+                <b>{dayFmt(new Date(+tenant.cancelEffectiveOn - 86_400_000))}</b> tarihine kadar
+                sürer.
+              </p>
+            ) : tenant.cancelRequestedAt ? (
+              <p style={{ margin: 0 }}>
+                Fesih talebiniz {fmtDate(tenant.cancelRequestedAt)} tarihinde alındı; ekibimiz
+                onaylayınca bitiş tarihi burada görünür.
+              </p>
+            ) : canRequest && plan ? (
+              <ActionForm action={requestCancelAction}>
+                <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
+                  Fesih {NOTICE_MONTHS} ay önceden bildirimle, ay sonunda geçerlidir. Bugün
+                  bildirirseniz hizmetiniz{" "}
+                  <b>{dayFmt(new Date(+cancellationEnd(now) - 86_400_000))}</b> tarihine kadar
+                  sürer.
+                </p>
+                <div className="field">
+                  <label htmlFor="cancel-reason">Neden (isteğe bağlı)</label>
+                  <textarea id="cancel-reason" name="reason" rows={2} maxLength={500} />
+                </div>
+                <label className="chk">
+                  <input type="checkbox" name="confirm" /> Aboneliğimi feshetmek istiyorum
+                </label>
+                <div>
+                  <Submit className="btn btn-o btn-sm">Fesih talebi gönder</Submit>
+                </div>
+              </ActionForm>
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>
+                Fesih talebini firma sahibi gönderebilir.
+              </p>
+            )}
           </Card>
           <Card title="Paket değiştir">
             {canRequest ? (
               <ActionForm action={requestPlanChangeAction}>
                 <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
-                  Yükseltme veya düşürme talebiniz ekibimize iletilir; ücret ve başlangıç tarihi
-                  onaylanmadan değişiklik yapılmaz, ödeme alınmaz.
+                  Talebiniz ekibimize iletilir. Onaylanınca yükseltme hemen, düşürme ay başında
+                  yürürlüğe girer; aylık ücret o ayın faturasında gün bazlı hesaplanır.
                 </p>
                 <div className="field">
                   <label htmlFor="plan">İstenen paket</label>

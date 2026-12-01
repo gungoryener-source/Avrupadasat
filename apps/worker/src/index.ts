@@ -20,6 +20,9 @@ const CRON = [
   { job: "sync", everyMs: 15 * 60_000 },
   { job: "snapshot", everyMs: 24 * 3600_000 },
   { job: "hatirlatmalar", everyMs: 60 * 60_000 },
+  { job: "tahsilat", everyMs: 24 * 3600_000 },
+  // İdempotent: önceki ayın taslakları güncellenir, görev bir kez açılır
+  { job: "fatura", everyMs: 24 * 3600_000 },
 ] as const;
 const lastRun = new Map<string, number>();
 

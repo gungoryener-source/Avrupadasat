@@ -1,5 +1,6 @@
 import { encryptLegacyInvoices, monthlyDraftRun, snapshotStorage } from "@/server/billing";
 import { db } from "@/server/db";
+import { runDunning, syncSubscriptions } from "@/server/subscriptions";
 import { rescanReturnPhotos } from "@/server/returns";
 import { rescanPending } from "@/server/documents";
 import { runOutbox } from "@/server/outbox";
@@ -28,6 +29,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ job: st
     });
   if (job === "hatirlatmalar") return Response.json(await runReminders());
   if (job === "snapshot") return Response.json({ tenants: await snapshotStorage() });
+  // Günlük: vadesi geçen faturalar için hatırlatma/ihtar + ileri tarihli paket değişiklikleri
+  if (job === "tahsilat")
+    return Response.json({
+      dunning: await runDunning(),
+      subscriptions: await syncSubscriptions(),
+    });
   // Her ayın 1'i: önceki ayın fatura taslakları + finans görevi; eski düz tutarlar şifrelenir
   if (job === "fatura")
     return Response.json({

@@ -1,4 +1,5 @@
 import { invoiceLines, periodRange, type InvoiceLine } from "@avrupadasat/core/billing";
+import { periodSegments } from "@avrupadasat/core/subscription";
 import {
   creditNoteAmounts,
   effectiveVatRate,
@@ -107,7 +108,7 @@ export async function usageFor(tenantId: string, period: string) {
   const [from, to] = periodRange(period);
   const t = forTenant(db(), tenantId);
   const tenant = await db().tenant.findUniqueOrThrow({ where: { id: tenantId } });
-  const [snaps, received, shipped, prefba, returns, disb] = await Promise.all([
+  const [snaps, received, shipped, prefba, returns, disb, spans] = await Promise.all([
     t.storageSnapshot.findMany({ where: { day: { gte: from, lt: to } } }),
     t.shipment.aggregate({ where: { receivedAt: { gte: from, lt: to } }, _sum: { cartons: true } }),
     t.order.count({ where: { shippedAt: { gte: from, lt: to } } }),
@@ -117,6 +118,7 @@ export async function usageFor(tenantId: string, period: string) {
     }),
     t.returnItem.count({ where: { processedAt: { gte: from, lt: to } } }),
     t.disbursement.findMany({ where: { incurredAt: { gte: from, lt: to }, invoiceId: null } }),
+    t.subscriptionPeriod.findMany({ orderBy: { startsOn: "asc" } }),
   ]);
   const avgPallets = snaps.length
     ? snaps.reduce((s, x) => s + x.pallets, 0) / snaps.length
@@ -132,6 +134,8 @@ export async function usageFor(tenantId: string, period: string) {
       preFbaCartons: prefba._sum.cartons ?? 0,
       returnsProcessed: returns,
       disbursements: disb.map((d) => ({ description: d.description, amountCents: d.amountCents })),
+      // Abonelik geçmişi varsa aylık ücret dilimlere göre gün bazlı; yoksa tüm dönem mevcut paket
+      segments: spans.length ? periodSegments(spans, from, to) : undefined,
     },
   };
 }

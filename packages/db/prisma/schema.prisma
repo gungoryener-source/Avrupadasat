@@ -127,28 +127,35 @@ model Tenant {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  memberships   Membership[]
-  partners      PartnerAssignment[]
-  shipments     Shipment[]
-  stockItems    StockItem[]
-  documents     Document[]
-  registration  RegistrationTask[]
-  leads         Lead[]
-  quotes        Quote[]
-  contracts     Contract[]
-  contacts      TenantContact[]
-  orders        Order[]
-  invoices      Invoice[]
-  connections   MarketplaceConnection[]
-  euParty       EuResponsibleParty?
-  tickets       Ticket[]
-  tasks         Task[]
-  taxFilings    TaxFiling[]
-  stocktakes    Stocktake[]
+  memberships       Membership[]
+  partners          PartnerAssignment[]
+  shipments         Shipment[]
+  stockItems        StockItem[]
+  documents         Document[]
+  registration      RegistrationTask[]
+  leads             Lead[]
+  quotes            Quote[]
+  contracts         Contract[]
+  contacts          TenantContact[]
+  orders            Order[]
+  invoices          Invoice[]
+  connections       MarketplaceConnection[]
+  euParty           EuResponsibleParty?
+  tickets           Ticket[]
+  tasks             Task[]
+  taxFilings        TaxFiling[]
+  stocktakes        Stocktake[]
   /// Kanal başına komisyon oranı (baz puan) {"AMAZON":1500,…}; yoksa core/fulfillment varsayılanı
-  commissionBps Json?
+  commissionBps     Json?
   /// Faturada uygulanacak KDV türü (finans seçer)
-  vatMode       VatMode                 @default(DOMESTIC)
+  vatMode           VatMode                 @default(DOMESTIC)
+  /// Fesih: talep tarihi ve aboneliğin sona ereceği gün (hariç; ekip onaylayınca dolar)
+  cancelRequestedAt DateTime?
+  cancelEffectiveOn DateTime?               @db.Date
+  /// Ödeme gecikmesinde finansın açtığı bekletme: yeni sevkiyat bildirimi (ASN) alınmaz
+  billingHold       Boolean                 @default(false)
+  billingHoldReason String?
+  subscriptions     SubscriptionPeriod[]
 }
 
 model User {
@@ -924,6 +931,22 @@ enum InvoiceStatus {
   VOID
 }
 
+/// Abonelik geçmişi: her paket dilimi [startsOn, endsOn). Açık dilimin endsOn'u null.
+model SubscriptionPeriod {
+  id          String       @id @default(cuid())
+  tenantId    String
+  packageCode PackageCode?
+  startsOn    DateTime     @db.Date
+  endsOn      DateTime?    @db.Date
+  note        String?
+  createdById String?
+  createdAt   DateTime     @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, startsOn])
+}
+
 /// Fatura türü: iptal (Storno) faturası kesilmiş faturayı ters kayıtla iptal eder
 enum InvoiceKind {
   INVOICE
@@ -964,6 +987,10 @@ model Invoice {
   dueAt      DateTime?
   paidAt     DateTime?
   createdAt  DateTime      @default(now())
+
+  /// Gönderilen son hatırlatma kademesi (0 yok, 1 hatırlatma, 2 ve 3 ihtar)
+  reminderLevel  Int       @default(0)
+  lastReminderAt DateTime?
 
   tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   corrects Invoice? @relation("InvoiceCorrection", fields: [correctsId], references: [id])

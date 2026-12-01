@@ -3,6 +3,7 @@
  * Fiyatlar pricing.ts'ten gelir; site, teklif ve fatura aynı kaynağı kullanır.
  */
 import { operations, packages, pickPackRate, type PackageCode } from "./pricing";
+import { monthlyFee, prorate, type PeriodSegment } from "./subscription";
 
 export interface UsageInput {
   packageCode: PackageCode | null;
@@ -13,6 +14,11 @@ export interface UsageInput {
   preFbaCartons: number;
   returnsProcessed: number;
   disbursements: { description: string; amountCents: number }[];
+  /**
+   * Dönem içindeki paket dilimleri (abonelik geçmişinden). Verilirse aylık ücret gün bazlı
+   * kıst hesaplanır; verilmezse dönem boyunca `packageCode` geçerli sayılır.
+   */
+  segments?: PeriodSegment[];
 }
 
 export interface InvoiceLine {
@@ -36,15 +42,26 @@ export function invoiceLines(u: UsageInput): InvoiceLine[] {
     });
   };
   const pallets = Math.ceil(u.avgPallets);
-  if (u.packageCode === "OPERASYON")
-    add("SUB", "Operasyon paketi (aylık)", 1, packages.OPERASYON.monthly);
-  if (u.packageCode === "PAZARA_GIRIS") {
-    const large = pallets >= packages.PAZARA_GIRIS.largeFromPallets;
+  const segs: PeriodSegment[] =
+    u.segments ?? (u.packageCode ? [{ packageCode: u.packageCode, days: 30, periodDays: 30 }] : []);
+  const NAME: Record<PackageCode, string> = {
+    BASLANGIC: "Başlangıç",
+    OPERASYON: "Operasyon",
+    PAZARA_GIRIS: "Pazara Giriş",
+  };
+  for (const g of segs) {
+    const fee = monthlyFee(g.packageCode, pallets);
+    if (!fee) continue;
+    const large =
+      g.packageCode === "PAZARA_GIRIS" && pallets >= packages.PAZARA_GIRIS.largeFromPallets;
+    const partial = g.days < g.periodDays;
     add(
       "SUB",
-      `Pazara Giriş paketi (aylık${large ? ", 31+ palet" : ""})`,
+      `${NAME[g.packageCode]} paketi (aylık${large ? ", 31+ palet" : ""}${
+        partial ? `, ${g.days}/${g.periodDays} gün` : ""
+      })`,
       1,
-      large ? packages.PAZARA_GIRIS.monthlyLarge : packages.PAZARA_GIRIS.monthly,
+      prorate(fee, g.days, g.periodDays),
     );
   }
   add("STORAGE", "Depolama (ortalama palet)", pallets, operations.storagePerPalletMonth);

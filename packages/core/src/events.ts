@@ -118,6 +118,15 @@ export const invoiceIssuedV1 = z.object({
   grossCents: z.number().int(),
 });
 
+/** Vadesi geçen fatura için hatırlatma / ihtar (kademe 1–3) */
+export const invoiceReminderV1 = z.object({
+  invoiceId: z.string(),
+  number: z.string(),
+  grossCents: z.number().int(),
+  level: z.number().int().min(1).max(3),
+  daysOverdue: z.number().int().min(0),
+});
+
 /** Son firma sahibi hesabını sildi: firma verisinin akıbeti (yasal saklama) ekip tarafından karara bağlanır */
 export const accountDeletionRequestedV1 = z.object({
   reason: z.enum(["last_owner_deleted"]),
@@ -137,6 +146,7 @@ export const eventSchemas = {
   "order.shipped.v1": orderShippedV1,
   "return.processed.v1": returnProcessedV1,
   "invoice.issued.v1": invoiceIssuedV1,
+  "invoice.reminder.v1": invoiceReminderV1,
   "lead.submitted.v1": leadSubmittedV1,
   "notification.email.v1": notificationEmailV1,
   "user.invited.v1": userInvitedV1,
