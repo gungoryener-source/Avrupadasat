@@ -186,8 +186,19 @@ describe.skipIf(!process.env.DATABASE_URL)("operasyon: sipariş, iade, fatura", 
     expect(lines.map((l) => l.code)).toEqual(["SUB", "STORAGE", "PICKPACK", "RETURNS", "DISB"]);
     expect(draft.netCents).toBe(49_900 + 6 * 1_300 + 210 + 2 * 400 + 12_345);
     expect(draft.vatCents).toBe(Math.round(draft.netCents * 0.19));
+    // Alıcı adresi olmadan fatura kesilmez (§ 14 UStG)
+    await expect(issueInvoice(draft.id, actor)).rejects.toThrow(/alıcı adresi/);
+    await db().tenant.update({
+      where: { id: T },
+      data: { businessAddress: "Hauptstr. 1, 10115 Berlin" },
+    });
     const issued = await issueInvoice(draft.id, actor);
     expect(issued.number).toMatch(/^AS-R-\d{4}-\d{5}$/);
+    // Tutarlar veritabanında şifreli; düz sütunlar boş
+    const raw = await db().invoice.findUniqueOrThrow({ where: { id: draft.id } });
+    expect(raw).toMatchObject({ netCents: null, grossCents: null, lines: null });
+    expect(raw.amountsEnc).toBeTruthy();
+    expect(raw.buyerEnc).not.toContain("Hauptstr");
     await expect(issueInvoice(draft.id, actor)).rejects.toThrow();
     expect(await db().disbursement.count({ where: { tenantId: T, invoiceId: draft.id } })).toBe(1);
     const again = await draftInvoice(T, period, actor);

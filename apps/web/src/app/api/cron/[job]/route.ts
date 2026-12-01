@@ -1,4 +1,4 @@
-import { snapshotStorage } from "@/server/billing";
+import { encryptLegacyInvoices, monthlyDraftRun, snapshotStorage } from "@/server/billing";
 import { db } from "@/server/db";
 import { rescanReturnPhotos } from "@/server/returns";
 import { rescanPending } from "@/server/documents";
@@ -28,6 +28,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ job: st
     });
   if (job === "hatirlatmalar") return Response.json(await runReminders());
   if (job === "snapshot") return Response.json({ tenants: await snapshotStorage() });
+  // Her ayın 1'i: önceki ayın fatura taslakları + finans görevi; eski düz tutarlar şifrelenir
+  if (job === "fatura")
+    return Response.json({
+      ...(await monthlyDraftRun()),
+      encrypted: await encryptLegacyInvoices(),
+    });
   if (job === "sync") {
     const conns = await db().marketplaceConnection.findMany({ where: { status: "ACTIVE" } });
     const results = [];

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { withAmounts } from "@/server/billing";
 import { can } from "@avrupadasat/core/roles";
 import { formatEur } from "@avrupadasat/core/pricing";
 import { forTenant } from "@avrupadasat/db";
@@ -8,6 +9,9 @@ import { Badge, Card, EmptyState } from "@/components/panel/ui";
 import { db } from "@/server/db";
 import { PACKAGE_LABEL } from "@/server/labels";
 import type { TabCtx } from "./ctx";
+import { VAT_MODE_LABEL, vatModeProblem } from "@avrupadasat/core/invoice";
+import { Submit } from "@/components/Submit";
+import { vatSettingsAction } from "./billing-actions";
 
 const INV: Record<
   "DRAFT" | "ISSUED" | "PAID" | "VOID",
@@ -22,14 +26,24 @@ const INV: Record<
 export async function BillingTab({ tenantId, actor }: TabCtx) {
   const t = forTenant(db(), tenantId);
   const [tenant, contracts, invoices] = await Promise.all([
-    db().tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { packageCode: true } }),
+    db().tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: {
+        packageCode: true,
+        vatMode: true,
+        vatRatePct: true,
+        vatId: true,
+        businessAddress: true,
+        legalName: true,
+      },
+    }),
     t.contract.findMany({
       include: { quote: { select: { number: true } } },
       orderBy: { signedAt: "desc" },
     }),
-    t.invoice.findMany({ orderBy: { period: "desc" }, take: 24 }),
+    t.invoice.findMany({ orderBy: { period: "desc" }, take: 24 }).then((r) => r.map(withAmounts)),
   ]);
-  const open = invoices.filter((i) => i.status === "ISSUED");
+  const open = invoices.filter((i) => i.status === "ISSUED" && i.kind === "INVOICE");
   return (
     <div className="grid grid-main">
       <Card
@@ -79,6 +93,51 @@ export async function BillingTab({ tenantId, actor }: TabCtx) {
         )}
       </Card>
       <div className="grid" style={{ alignContent: "start" }}>
+        <Card title="Fatura ayarları">
+          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+            Alıcı: <b>{tenant.legalName ?? "—"}</b>
+            <br />
+            Adres: {tenant.businessAddress ?? <span className="tag red">eksik</span>}
+            <br />
+            USt-IdNr: {tenant.vatId ?? "—"}
+          </p>
+          {vatModeProblem(tenant.vatMode, tenant.vatId) && (
+            <p className="alert-warn">{vatModeProblem(tenant.vatMode, tenant.vatId)}</p>
+          )}
+          {can(actor.role, "invoice.write") ? (
+            <form action={vatSettingsAction} className="form">
+              <input type="hidden" name="tenantId" value={tenantId} />
+              <div className="field">
+                <label htmlFor="vat-mode">KDV uygulaması</label>
+                <select id="vat-mode" name="vatMode" defaultValue={tenant.vatMode}>
+                  {(Object.keys(VAT_MODE_LABEL) as (keyof typeof VAT_MODE_LABEL)[]).map((k) => (
+                    <option key={k} value={k}>
+                      {VAT_MODE_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="vat-rate">Almanya içi KDV oranı (%)</label>
+                <input
+                  id="vat-rate"
+                  name="vatRatePct"
+                  type="number"
+                  min={0}
+                  max={25}
+                  defaultValue={tenant.vatRatePct}
+                  style={{ width: 90 }}
+                />
+              </div>
+              <Submit className="btn btn-o btn-sm">Kaydet</Submit>
+              <small className="muted">
+                Seçim vergi danışmanıyla yapılır; yalnız sonraki faturalara uygulanır.
+              </small>
+            </form>
+          ) : (
+            <p style={{ margin: 0 }}>{VAT_MODE_LABEL[tenant.vatMode]}</p>
+          )}
+        </Card>
         <Card title="Paket">
           <p style={{ marginTop: 0 }}>
             <b>{tenant.packageCode ? PACKAGE_LABEL[tenant.packageCode] : "Paket yok"}</b>

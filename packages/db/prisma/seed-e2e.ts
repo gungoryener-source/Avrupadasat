@@ -63,6 +63,8 @@ async function main() {
       name: "E2E Tekstil",
       slug: "e2e-tekstil",
       city: "Denizli",
+      legalName: "E2E Tekstil San. Tic. A.Ş.",
+      businessAddress: "Organize Sanayi 1, 20000 Denizli, Türkiye",
       packageCode: "PAZARA_GIRIS",
     },
   });

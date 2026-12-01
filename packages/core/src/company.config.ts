@@ -21,6 +21,12 @@ export function company() {
     registerCourt: v("COMPANY_REGISTER_COURT"),
     registerNumber: v("COMPANY_REGISTER_NUMBER"),
     vatId: v("COMPANY_VAT_ID"),
+    /** Steuernummer (USt-IdNr yoksa faturada zorunlu) */
+    taxNumber: v("COMPANY_TAX_NUMBER"),
+    /** Fatura ödeme bilgisi */
+    iban: v("COMPANY_IBAN"),
+    bic: v("COMPANY_BIC"),
+    bank: v("COMPANY_BANK"),
     /** Veri koruma görevlisi (varsa) */
     dpo: v("COMPANY_DPO"),
     email: v("COMPANY_EMAIL") || brand.contact.email,
@@ -71,5 +77,15 @@ export function companyProblems(c: Company = company()): string[] {
   const out = need.filter(([k]) => !c[k]).map(([, env]) => env);
   if (c.vatId && !/^DE\d{9}$/.test(c.vatId.replace(/\s/g, "")))
     out.push("COMPANY_VAT_ID biçimi (DE + 9 rakam)");
+  return out;
+}
+
+/** Fatura kesmek için gereken satıcı alanlarından eksik olanlar (§ 14 Abs. 4 UStG) */
+export function invoiceSellerProblems(c: Company = company()): string[] {
+  const out: string[] = [];
+  if (!c.name) out.push("COMPANY_NAME");
+  if (!c.street || !c.zip || !c.city) out.push("COMPANY_STREET/ZIP/CITY");
+  if (!c.vatId && !c.taxNumber) out.push("COMPANY_VAT_ID veya COMPANY_TAX_NUMBER");
+  if (!c.iban) out.push("COMPANY_IBAN");
   return out;
 }

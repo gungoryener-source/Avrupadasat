@@ -15,5 +15,14 @@ export default defineConfig({
     include: ["src/**/*.test.ts"],
     fileParallelism: false,
     testTimeout: 20_000,
+    // Fatura kesimi için kurgusal satıcı bilgisi (gerçek şirket değil)
+    env: {
+      COMPANY_NAME: "Test Fulfillment GmbH",
+      COMPANY_STREET: "Teststraße 1",
+      COMPANY_ZIP: "10115",
+      COMPANY_CITY: "Berlin",
+      COMPANY_VAT_ID: "DE000000000",
+      COMPANY_IBAN: "DE00 0000 0000 0000 0000 00",
+    },
   },
 });

@@ -88,6 +88,13 @@ jobs:
       CHROME: /usr/bin/google-chrome
       # E2E'de virüs tarayıcısı yok; karantina kuralı birim testlerinde (virus-scan.test.ts)
       SCAN_REQUIRED: "0"
+      # Fatura kesimi için kurgusal satıcı bilgisi (gerçek şirket değil)
+      COMPANY_NAME: Test Fulfillment GmbH
+      COMPANY_STREET: Teststraße 1
+      COMPANY_ZIP: "10115"
+      COMPANY_CITY: Berlin
+      COMPANY_VAT_ID: DE000000000
+      COMPANY_IBAN: DE00 0000 0000 0000 0000 00
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
