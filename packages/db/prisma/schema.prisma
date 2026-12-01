@@ -147,6 +147,8 @@ model Tenant {
   stocktakes    Stocktake[]
   /// Kanal başına komisyon oranı (baz puan) {"AMAZON":1500,…}; yoksa core/fulfillment varsayılanı
   commissionBps Json?
+  /// Faturada uygulanacak KDV türü (finans seçer)
+  vatMode       VatMode                 @default(DOMESTIC)
 }
 
 model User {
@@ -922,26 +924,52 @@ enum InvoiceStatus {
   VOID
 }
 
+/// Fatura türü: iptal (Storno) faturası kesilmiş faturayı ters kayıtla iptal eder
+enum InvoiceKind {
+  INVOICE
+  CREDIT_NOTE
+}
+
+/// Faturadaki KDV uygulaması. Seçimi finans ekibi yapar (vergi danışmanı onayıyla); kod karar vermez.
+enum VatMode {
+  /// Almanya içi: KDV hesaplanır
+  DOMESTIC
+  /// AB içi B2B, alıcının USt-IdNr'si var: ters yükleme (§ 13b UStG)
+  EU_REVERSE_CHARGE
+  /// AB dışı B2B (ör. Türkiye'deki firma): Almanya'da vergiye tabi değil (§ 3a Abs. 2 UStG)
+  NON_EU_NOT_TAXABLE
+}
+
 model Invoice {
   id         String        @id @default(cuid())
   tenantId   String
+  kind       InvoiceKind   @default(INVOICE)
   number     String?       @unique
   period     String
   status     InvoiceStatus @default(DRAFT)
-  /// [{ code, description, quantity, unitCents, totalCents }]
-  lines      Json
-  netCents   Int
+  /// Eski (şifrelenmemiş) kayıtlar; yeni kayıtlarda null, tutarlar amountsEnc içinde
+  lines      Json?
+  netCents   Int?
   vatRatePct Int
-  vatCents   Int
-  grossCents Int
+  vatCents   Int?
+  grossCents Int?
+  /// Şifreli: { lines, netCents, vatCents, grossCents } (CLAUDE.md § 5)
+  amountsEnc String?
+  /// Kesim anındaki alıcı bilgisi (şifreli; sonradan değişen adres faturayı değiştirmez)
+  buyerEnc   String?
+  vatMode    VatMode       @default(DOMESTIC)
+  /// İptal faturasının iptal ettiği fatura
+  correctsId String?       @unique
   issuedAt   DateTime?
   dueAt      DateTime?
   paidAt     DateTime?
   createdAt  DateTime      @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  corrects Invoice? @relation("InvoiceCorrection", fields: [correctsId], references: [id])
+  creditBy Invoice? @relation("InvoiceCorrection")
 
-  @@unique([tenantId, period])
+  @@index([tenantId, period])
 }
 
 enum MessageStatus {

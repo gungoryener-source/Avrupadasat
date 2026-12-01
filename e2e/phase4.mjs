@@ -252,6 +252,26 @@ try {
   assert(foreign.status() === 404, `başka firma faturası: ${foreign.status()}`);
   s.ok();
 
+  s = step("E-fatura XML ve iptal faturası (Storno): asıl fatura İptal, G serisi numara");
+  const xml = await ap.request.get(`${BASE}${pdfHref}?format=xml`);
+  assert(xml.ok() && (await xml.text()).includes("CrossIndustryInvoice"), "e-fatura XML");
+  await ap.goto(`${BASE}/admin/faturalar`);
+  const kesik = ap
+    .locator("tbody tr", { hasText: "E2E Tekstil" })
+    .filter({ hasText: "Kesildi" })
+    .first();
+  const kesikNo = (await kesik.locator(".mono").first().textContent()).trim();
+  await kesik.locator("summary", { hasText: "İptal faturası kes" }).click();
+  await kesik.getByLabel(`${kesikNo} iptal nedeni`).fill("Palet sayısı yanlış");
+  await kesik.getByRole("button", { name: "İptal faturasını kes" }).click();
+  await ap.getByText(/İptal faturası kesildi/).waitFor();
+  await ap
+    .locator("tbody tr", { hasText: /AS-G-\d{4}-\d{5}/ })
+    .first()
+    .waitFor();
+  await ap.locator("tbody tr", { hasText: kesikNo }).getByText("İptal", { exact: true }).waitFor();
+  s.ok();
+
   s = step("Skor kartı ekipte görünüyor, partnere kapalı; cron gizli anahtarsız 401");
   await ap.goto(`${BASE}/admin/partnerler`);
   await ap.getByText("Depo Partner").waitFor();

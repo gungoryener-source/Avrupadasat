@@ -12,6 +12,10 @@
     {
       "path": "/api/cron/sync",
       "schedule": "41 6 * * *"
+    },
+    {
+      "path": "/api/cron/fatura",
+      "schedule": "7 5 1 * *"
     }
   ]
 }

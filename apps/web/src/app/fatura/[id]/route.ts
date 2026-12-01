@@ -1,14 +1,15 @@
-import { canAccessTenant } from "@avrupadasat/core/roles";
-import { can } from "@avrupadasat/core/roles";
+import { can, canAccessTenant } from "@avrupadasat/core/roles";
 import { db } from "@/server/db";
-import { invoicePdf } from "@/server/pdf";
-import { linesOfInvoice } from "@/server/billing";
+import { invoiceDocument } from "@/server/invoice-doc";
 import { currentSession } from "@/server/session";
 
 export const runtime = "nodejs";
 
-/** Fatura PDF'i: müşteri kendi faturasını, finans ekibi tüm faturaları indirir */
-export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
+/**
+ * Fatura PDF'i (e-fatura XML'i gömülü). ?format=xml yalnız Factur-X XML'ini verir.
+ * Müşteri kendi faturasını, finans ekibi tüm faturaları indirir.
+ */
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const s = await currentSession();
   if (!s?.actor || !s.twoFactorPassed || !can(s.actor.role, "invoice.read"))
     return new Response("Yetkisiz", { status: 401 });
@@ -16,22 +17,12 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const inv = await db().invoice.findUnique({ where: { id }, include: { tenant: true } });
   if (!inv || !canAccessTenant(s.actor, inv.tenantId) || !inv.number || !inv.issuedAt)
     return new Response("Bulunamadı", { status: 404 });
-  const bytes = await invoicePdf({
-    number: inv.number,
-    period: inv.period,
-    issuedAt: inv.issuedAt,
-    dueAt: inv.dueAt,
-    customer: inv.tenant.name,
-    lines: linesOfInvoice(inv),
-    netCents: inv.netCents,
-    vatRatePct: inv.vatRatePct,
-    vatCents: inv.vatCents,
-    grossCents: inv.grossCents,
-  });
-  return new Response(Buffer.from(bytes), {
+  const { pdf, xml } = await invoiceDocument(inv);
+  const xmlWanted = new URL(req.url).searchParams.get("format") === "xml";
+  return new Response(xmlWanted ? xml : Buffer.from(pdf), {
     headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${inv.number}.pdf"`,
+      "Content-Type": xmlWanted ? "application/xml; charset=utf-8" : "application/pdf",
+      "Content-Disposition": `${xmlWanted ? "attachment" : "inline"}; filename="${inv.number}.${xmlWanted ? "xml" : "pdf"}"`,
       "Cache-Control": "private, no-store",
     },
   });

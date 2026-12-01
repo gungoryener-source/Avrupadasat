@@ -3,6 +3,7 @@ import path from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { brand } from "@avrupadasat/core/brand.config";
+import { LINE_DE, servicePeriod } from "@avrupadasat/core/invoice";
 import { formatEur, type QuoteLine } from "@avrupadasat/core/pricing";
 
 /** DejaVu Sans: Türkçe karakterleri (ş, ğ, ı, İ) destekler; serbest lisans */
@@ -182,122 +183,255 @@ export async function quotePdf(q: QuotePdfInput): Promise<Uint8Array> {
 }
 
 export interface InvoicePdfInput {
+  kind: "INVOICE" | "CREDIT_NOTE";
   number: string;
   period: string;
   issuedAt: Date;
   dueAt: Date | null;
-  customer: string;
-  lines: { description: string; quantity: number; unitCents: number; totalCents: number }[];
+  seller: {
+    name: string;
+    address: string;
+    vatId: string;
+    taxNumber: string;
+    registerCourt: string;
+    registerNumber: string;
+    managingDirectors: string;
+    email: string;
+    iban: string;
+    bic: string;
+    bank: string;
+  };
+  buyer: { name: string; address: string; vatId: string | null };
+  lines: {
+    code?: string;
+    description: string;
+    quantity: number;
+    unitCents: number;
+    totalCents: number;
+  }[];
   netCents: number;
   vatRatePct: number;
   vatCents: number;
   grossCents: number;
+  vatNote: { de: string; tr: string } | null;
+  /** İptal faturasında iptal edilen faturanın numarası */
+  precedingNumber?: string | null;
+  /** Factur-X / ZUGFeRD XML (PDF'e gömülür) */
+  facturXml?: string;
 }
 
+/** Eksik şirket alanı faturada köşeli parantezle görünür (yer tutucu, derleme uyarısıyla birlikte) */
+const ph = (v: string, label: string) => v || `[${label}]`;
+
+/**
+ * Fatura / iptal faturası PDF'i. Almanca yasal metin, altında Türkçe açıklama (§ 14 Abs. 4 UStG
+ * zorunlu alanları: taraflar, vergi no, tarih, numara, hizmet ve dönemi, net/KDV/brüt, vergi notu).
+ */
 export async function invoicePdf(inv: InvoicePdfInput): Promise<Uint8Array> {
+  const credit = inv.kind === "CREDIT_NOTE";
   const doc = await PDFDocument.create();
-  doc.setTitle(`Fatura ${inv.number}`);
-  doc.setAuthor(brand.name);
-  doc.setLanguage("tr-TR");
+  doc.setTitle(`${credit ? "Stornorechnung" : "Rechnung"} ${inv.number}`);
+  doc.setAuthor(inv.seller.name || brand.name);
+  doc.setLanguage("de-DE");
   const { regular, bold } = await fonts(doc);
   const page = doc.addPage([595.28, 841.89]);
   const L = 50;
   const W = 495;
+  const R = L + W;
+  const d = (x: Date) => x.toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" });
+  const right = (t: string, y: number, size = 9, f = regular, color = INK) =>
+    page.drawText(t, { x: R - f.widthOfTextAtSize(t, size), y, size, font: f, color });
   let y = 790;
-  const d = (x: Date) => x.toLocaleDateString("tr-TR");
+  // Gönderici
   page.drawRectangle({ x: L, y: y - 6, width: 30, height: 30, color: RED });
   page.drawText(brand.monogram, { x: L + 6, y: y + 4, size: 11, font: bold, color: rgb(1, 1, 1) });
-  page.drawText(brand.name, { x: L + 40, y: y + 8, size: 16, font: bold, color: INK });
-  page.drawText("[Şirket unvanı, adres, vergi no — Impressum ile aynı]", {
+  page.drawText(ph(inv.seller.name, "Firmenname"), {
+    x: L + 40,
+    y: y + 8,
+    size: 14,
+    font: bold,
+    color: INK,
+  });
+  page.drawText(ph(inv.seller.address, "Anschrift"), {
     x: L + 40,
     y: y - 6,
-    size: 7,
+    size: 8,
     font: regular,
     color: MUTE,
   });
-  page.drawText("FATURA", { x: L + W - 90, y: y + 8, size: 16, font: bold, color: RED });
-  page.drawText(inv.number, { x: L + W - 90, y: y - 6, size: 9, font: regular, color: MUTE });
-  y -= 60;
-  page.drawText(inv.customer, { x: L, y, size: 12, font: bold, color: INK });
-  page.drawText(`Dönem: ${inv.period}`, { x: L + W - 150, y, size: 9, font: regular, color: INK });
-  page.drawText(`Tarih: ${d(inv.issuedAt)}`, {
-    x: L + W - 150,
-    y: y - 13,
-    size: 9,
-    font: regular,
-    color: INK,
-  });
-  if (inv.dueAt)
-    page.drawText(`Vade: ${d(inv.dueAt)}`, {
-      x: L + W - 150,
-      y: y - 26,
-      size: 9,
-      font: regular,
-      color: INK,
-    });
-  y -= 56;
-  page.drawRectangle({ x: L, y: y - 6, width: W, height: 22, color: rgb(0.96, 0.97, 0.98) });
-  for (const [t, x] of [
-    ["Açıklama", 8],
-    ["Miktar", 300],
-    ["Birim", 360],
-    ["Tutar", W - 60],
-  ] as const)
-    page.drawText(t, { x: L + x, y, size: 9, font: bold, color: INK });
-  y -= 24;
-  for (const l of inv.lines) {
-    const rows = wrap(l.description, regular, 9, 280);
-    rows.forEach((r, i) =>
-      page.drawText(r, { x: L + 8, y: y - i * 12, size: 9, font: regular, color: INK }),
-    );
-    page.drawText(String(l.quantity), { x: L + 300, y, size: 9, font: regular, color: INK });
-    page.drawText(formatEur(l.unitCents, { decimals: true }), {
-      x: L + 360,
-      y,
-      size: 9,
-      font: regular,
-      color: INK,
-    });
-    const amt = formatEur(l.totalCents, { decimals: true });
-    page.drawText(amt, {
-      x: L + W - 8 - regular.widthOfTextAtSize(amt, 9),
-      y,
-      size: 9,
-      font: regular,
-      color: INK,
-    });
-    y -= rows.length * 12 + 8;
-    if (y < 140) break;
-  }
-  y -= 10;
-  for (const [label, cents, f] of [
-    ["Ara toplam (net)", inv.netCents, regular],
-    [`KDV %${inv.vatRatePct}`, inv.vatCents, regular],
-    ["Genel toplam", inv.grossCents, bold],
-  ] as const) {
-    const v = formatEur(cents, { decimals: true });
-    page.drawText(label, { x: L + 300, y, size: 10, font: f, color: INK });
-    page.drawText(v, {
-      x: L + W - 8 - f.widthOfTextAtSize(v, 10),
-      y,
-      size: 10,
-      font: f,
-      color: INK,
-    });
-    y -= 16;
-  }
-  y -= 16;
-  for (const n of [
-    "Ödeme: [IBAN ve banka bilgisi]. Açıklama alanına fatura numarasını yazınız.",
-    inv.vatRatePct === 0
-      ? "KDV: [Yurt dışı B2B hizmet — ters yükleme / vergi dışı ibaresi vergi danışmanıyla netleşecek]"
-      : "",
-    "Masraf yansıtma kalemleri faturası karşılığında birebir yansıtılmıştır.",
-  ].filter(Boolean)) {
-    for (const r of wrap(n, regular, 8, W)) {
-      page.drawText(r, { x: L, y, size: 8, font: regular, color: MUTE });
-      y -= 11;
+  right(credit ? "STORNORECHNUNG" : "RECHNUNG", y + 8, 15, bold, RED);
+  right(credit ? "İptal faturası" : "Fatura", y - 6, 8, regular, MUTE);
+  y -= 50;
+  // Alıcı
+  page.drawText("Rechnungsempfänger / Alıcı", { x: L, y, size: 7, font: regular, color: MUTE });
+  let by = y - 14;
+  for (const t of [inv.buyer.name, ...inv.buyer.address.split(/,\s*|\n/)].filter(Boolean)) {
+    for (const r of wrap(t, regular, 10, 260)) {
+      page.drawText(r, {
+        x: L,
+        y: by,
+        size: 10,
+        font: t === inv.buyer.name ? bold : regular,
+        color: INK,
+      });
+      by -= 13;
     }
   }
+  if (inv.buyer.vatId) {
+    page.drawText(`USt-IdNr.: ${inv.buyer.vatId}`, {
+      x: L,
+      y: by,
+      size: 9,
+      font: regular,
+      color: INK,
+    });
+    by -= 13;
+  }
+  // Belge bilgileri
+  const sp = servicePeriod(inv.period);
+  const info: [string, string][] = [
+    [credit ? "Storno-Nr. / Belge no" : "Rechnungs-Nr. / Fatura no", inv.number],
+    ["Rechnungsdatum / Tarih", d(inv.issuedAt)],
+    ["Leistungszeitraum / Dönem", `${d(sp.from)} – ${d(sp.to)}`],
+    ...(inv.precedingNumber
+      ? ([["Zu Rechnung / İptal edilen", inv.precedingNumber]] as [string, string][])
+      : []),
+    ...(inv.dueAt && !credit ? ([["Fällig am / Vade", d(inv.dueAt)]] as [string, string][]) : []),
+  ];
+  let iy = y - 14;
+  for (const [k, v] of info) {
+    page.drawText(k, { x: L + 255, y: iy, size: 8, font: regular, color: MUTE });
+    right(v, iy, 9, bold);
+    iy -= 14;
+  }
+  y = Math.min(by, iy) - 24;
+  // Kalemler
+  page.drawRectangle({ x: L, y: y - 6, width: W, height: 22, color: rgb(0.96, 0.97, 0.98) });
+  for (const [t, x] of [
+    ["Leistung / Hizmet", 8],
+    ["Menge", 290],
+    ["Einzelpreis", 345],
+  ] as const)
+    page.drawText(t, { x: L + x, y, size: 8.5, font: bold, color: INK });
+  right("Betrag", y, 8.5, bold);
+  y -= 24;
+  for (const l of inv.lines) {
+    if (y < 190) {
+      page.drawText("… (Fortsetzung in der E-Rechnung)", {
+        x: L + 8,
+        y,
+        size: 8,
+        font: regular,
+        color: MUTE,
+      });
+      y -= 14;
+      break;
+    }
+    // Almanca ad (kod biliniyorsa) üstte, Türkçe açıklama altta
+    const de = l.code ? LINE_DE[l.code] : undefined;
+    const tr =
+      l.code === "DISB" ? l.description.replace(/^Masraf yansıtma:\s*/, "") : l.description;
+    const rows = [
+      ...(de ? wrap(de, regular, 9, 270).map((t) => [t, INK, 9] as const) : []),
+      ...wrap(tr, regular, de ? 8 : 9, 270).map((t) => [t, de ? MUTE : INK, de ? 8 : 9] as const),
+    ];
+    rows.forEach(([r, color, size], i) =>
+      page.drawText(r, { x: L + 8, y: y - i * 12, size, font: regular, color }),
+    );
+    page.drawText(String(l.quantity), { x: L + 290, y, size: 9, font: regular, color: INK });
+    page.drawText(formatEur(l.unitCents, { decimals: true }), {
+      x: L + 345,
+      y,
+      size: 9,
+      font: regular,
+      color: INK,
+    });
+    right(formatEur(l.totalCents, { decimals: true }), y);
+    y -= rows.length * 12 + 8;
+  }
+  page.drawLine({
+    start: { x: L + 280, y: y + 4 },
+    end: { x: R, y: y + 4 },
+    thickness: 0.5,
+    color: MUTE,
+  });
+  y -= 10;
+  for (const [label, cents, f] of [
+    ["Nettobetrag / Net", inv.netCents, regular],
+    [`USt. ${inv.vatRatePct} % / KDV`, inv.vatCents, regular],
+    [credit ? "Storno gesamt / Toplam" : "Gesamtbetrag / Toplam", inv.grossCents, bold],
+  ] as const) {
+    page.drawText(label, { x: L + 255, y, size: 10, font: f, color: INK });
+    right(formatEur(cents, { decimals: true }), y, 10, f);
+    y -= 16;
+  }
+  y -= 12;
+  const notes: [string, boolean][] = [];
+  if (inv.vatNote) notes.push([inv.vatNote.de, true], [inv.vatNote.tr, false]);
+  if (!credit)
+    notes.push(
+      [
+        `Bitte überweisen Sie den Betrag bis ${inv.dueAt ? d(inv.dueAt) : "zum Fälligkeitsdatum"} unter Angabe der Rechnungsnummer ${inv.number}.`,
+        true,
+      ],
+      [`Ödemenin açıklama alanına fatura numarasını (${inv.number}) yazınız.`, false],
+    );
+  else
+    notes.push([
+      `Diese Stornorechnung hebt die Rechnung ${inv.precedingNumber ?? ""} vollständig auf.`,
+      true,
+    ]);
+  for (const [n, strong] of notes)
+    for (const r of wrap(n, strong ? bold : regular, 8.5, W)) {
+      page.drawText(r, {
+        x: L,
+        y,
+        size: 8.5,
+        font: strong ? bold : regular,
+        color: strong ? INK : MUTE,
+      });
+      y -= 12;
+    }
+  // Alt bilgi: şirket, vergi, banka
+  const s = inv.seller;
+  const foot = [
+    `${ph(s.name, "Firmenname")} · ${ph(s.address, "Anschrift")}`,
+    [
+      s.registerCourt || s.registerNumber
+        ? `${s.registerCourt} ${s.registerNumber}`.trim()
+        : "[Registergericht, HRB]",
+      s.managingDirectors ? `Geschäftsführung: ${s.managingDirectors}` : "[Geschäftsführung]",
+      s.vatId
+        ? `USt-IdNr.: ${s.vatId}`
+        : s.taxNumber
+          ? `St.-Nr.: ${s.taxNumber}`
+          : "[USt-IdNr. / St.-Nr.]",
+    ].join(" · "),
+    `Bank: ${ph(s.bank, "Bank")} · IBAN ${ph(s.iban, "IBAN")} · BIC ${ph(s.bic, "BIC")} · ${s.email}`,
+  ];
+  let fy = 60;
+  page.drawLine({
+    start: { x: L, y: fy + 26 },
+    end: { x: R, y: fy + 26 },
+    thickness: 0.5,
+    color: MUTE,
+  });
+  for (const f of foot) {
+    page.drawText(f.length > 140 ? `${f.slice(0, 139)}…` : f, {
+      x: L,
+      y: fy + 14,
+      size: 7,
+      font: regular,
+      color: MUTE,
+    });
+    fy -= 10;
+  }
+  if (inv.facturXml)
+    await doc.attach(Buffer.from(inv.facturXml, "utf8"), "factur-x.xml", {
+      mimeType: "text/xml",
+      description: "Factur-X / ZUGFeRD (EN 16931)",
+      creationDate: inv.issuedAt,
+      modificationDate: inv.issuedAt,
+    });
   return doc.save();
 }

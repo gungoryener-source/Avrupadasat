@@ -4,6 +4,7 @@
  * gelir hesabı ve müşteri (Debitor) numaralandırması Steuerberater ile netleşecek; tam EXTF başlığı eklenecek.
  */
 import { periodRange } from "@avrupadasat/core/billing";
+import { invoiceAmounts } from "./billing";
 import { db } from "./db";
 import { toCsv } from "./csv";
 
@@ -22,7 +23,8 @@ const ddmm = (d: Date) =>
 export async function datevCsv(period: string): Promise<{ csv: string; rows: number }> {
   const [from, to] = periodRange(period);
   const invoices = await db().invoice.findMany({
-    where: { issuedAt: { gte: from, lt: to }, status: { in: ["ISSUED", "PAID"] } },
+    // İptal edilen (VOID) faturalar da kesilmiştir; karşılığı iptal faturası eksi kayıtla girer
+    where: { issuedAt: { gte: from, lt: to }, status: { in: ["ISSUED", "PAID", "VOID"] } },
     include: { tenant: { select: { name: true, createdAt: true } } },
     orderBy: { number: "asc" },
   });
@@ -44,16 +46,20 @@ export async function datevCsv(period: string): Promise<{ csv: string; rows: num
     "Belegfeld 1",
     "Buchungstext",
   ];
-  const rows = invoices.map((i) => [
-    de(i.grossCents),
-    "S",
-    "EUR",
-    debitor.get(i.tenantId) ?? "",
-    i.vatRatePct === 19 ? DATEV_DEFAULTS.revenueAccount19 : DATEV_DEFAULTS.revenueAccount0,
-    ddmm(i.issuedAt!),
-    i.number ?? "",
-    `${i.tenant.name} ${i.period}`.slice(0, 60),
-  ]);
+  const rows = invoices.map((i) => {
+    const gross = invoiceAmounts(i).grossCents;
+    return [
+      de(Math.abs(gross)),
+      // Fatura alacak (S), iptal faturası ters kayıt (H)
+      gross < 0 ? "H" : "S",
+      "EUR",
+      debitor.get(i.tenantId) ?? "",
+      i.vatRatePct === 19 ? DATEV_DEFAULTS.revenueAccount19 : DATEV_DEFAULTS.revenueAccount0,
+      ddmm(i.issuedAt!),
+      i.number ?? "",
+      `${i.kind === "CREDIT_NOTE" ? "Storno " : ""}${i.tenant.name} ${i.period}`.slice(0, 60),
+    ];
+  });
   return { csv: toCsv([head, ...rows]), rows: rows.length };
 }
 

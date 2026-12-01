@@ -1,10 +1,13 @@
 import { revalidatePath } from "next/cache";
+import { withAmounts } from "@/server/billing";
 import { z } from "zod";
 import { formatEur } from "@avrupadasat/core/pricing";
 import { fmtDate } from "@/components/AppShell";
 import { Submit } from "@/components/Submit";
 import { audit } from "@/server/audit";
-import { draftInvoice, issueInvoice, markPaid } from "@/server/billing";
+import { creditInvoice, draftInvoice, issueInvoice, markPaid } from "@/server/billing";
+import { redirect } from "next/navigation";
+import { VAT_MODE_LABEL } from "@avrupadasat/core/invoice";
 import { db } from "@/server/db";
 import { INVOICE_STATUS } from "@/server/labels-ops";
 import { requireStaff } from "@/server/session";
@@ -25,11 +28,31 @@ async function draftAllAction(fd: FormData) {
   revalidatePath("/admin/faturalar");
 }
 
+/** Hata mesajını sayfada göster (fatura kesimi engellenirse nedeni yazılır) */
+async function attempt(fn: () => Promise<unknown>, ok: string) {
+  let msg: string | null = null;
+  try {
+    await fn();
+  } catch (e) {
+    msg = (e as Error).message.slice(0, 300);
+  }
+  revalidatePath("/admin/faturalar");
+  redirect(`/admin/faturalar?${msg ? "hata" : "bilgi"}=${encodeURIComponent(msg ?? ok)}`);
+}
+
 async function issueAction(fd: FormData) {
   "use server";
   const s = await requireStaff("invoice.write");
-  await issueInvoice(z.string().parse(fd.get("id")), s.userId);
-  revalidatePath("/admin/faturalar");
+  await attempt(() => issueInvoice(z.string().parse(fd.get("id")), s.userId), "Fatura kesildi");
+}
+
+async function creditAction(fd: FormData) {
+  "use server";
+  const s = await requireStaff("invoice.write");
+  await attempt(
+    () => creditInvoice(z.string().parse(fd.get("id")), String(fd.get("reason") ?? ""), s.userId),
+    "İptal faturası kesildi; dönem için yeni taslak hazırlayıp düzeltilmiş faturayı kesebilirsiniz.",
+  );
 }
 
 async function paidAction(fd: FormData) {
@@ -72,17 +95,19 @@ async function disbursementAction(fd: FormData) {
 export default async function AdminInvoices({
   searchParams,
 }: {
-  searchParams: Promise<{ firma?: string }>;
+  searchParams: Promise<{ firma?: string; hata?: string; bilgi?: string }>;
 }) {
   await requireStaff("invoice.read");
-  const { firma } = await searchParams;
+  const { firma, hata, bilgi } = await searchParams;
   const [invs, tenants, openDisb] = await Promise.all([
-    db().invoice.findMany({
-      where: firma ? { tenantId: firma } : {},
-      include: { tenant: { select: { name: true } } },
-      orderBy: [{ period: "desc" }, { createdAt: "desc" }],
-      take: 300,
-    }),
+    db()
+      .invoice.findMany({
+        where: firma ? { tenantId: firma } : {},
+        include: { tenant: { select: { name: true } } },
+        orderBy: [{ period: "desc" }, { createdAt: "desc" }],
+        take: 300,
+      })
+      .then((r) => r.map(withAmounts)),
     db().tenant.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db().disbursement.findMany({
       where: { invoiceId: null },
@@ -100,6 +125,20 @@ export default async function AdminInvoices({
   return (
     <>
       <h1>Faturalar</h1>
+      <p className="muted" style={{ marginTop: -6 }}>
+        Her ayın 1&apos;inde önceki ayın taslakları otomatik hazırlanır ve görev açılır; kesim
+        ekiptedir. Kesilen fatura değiştirilmez: düzeltme için iptal faturası kesilir.
+      </p>
+      {hata && (
+        <p className="alert-err" role="alert">
+          {hata.slice(0, 300)}
+        </p>
+      )}
+      {bilgi && (
+        <p className="alert-ok" role="status">
+          {bilgi.slice(0, 300)}
+        </p>
+      )}
       <div className="g2" style={{ marginBottom: 18 }}>
         <form action={draftAllAction} className="card form">
           <h2 style={{ margin: 0, fontSize: 19 }}>Aylık taslakları oluştur</h2>
@@ -196,9 +235,23 @@ export default async function AdminInvoices({
             <tr key={i.id}>
               <td>{i.tenant.name}</td>
               <td>{i.period}</td>
-              <td className="mono">{i.number ?? "—"}</td>
+              <td className="mono">
+                {i.number ?? "—"}
+                {i.kind === "CREDIT_NOTE" && (
+                  <div>
+                    <span className="tag">İptal faturası</span>
+                  </div>
+                )}
+              </td>
               <td>{formatEur(i.netCents, { decimals: true })}</td>
-              <td>%{i.vatRatePct}</td>
+              <td title={VAT_MODE_LABEL[i.vatMode]}>
+                %{i.vatRatePct}
+                {i.vatMode !== "DOMESTIC" && (
+                  <div className="muted" style={{ fontSize: 11 }}>
+                    {i.vatMode === "EU_REVERSE_CHARGE" ? "Ters yükleme" : "AB dışı"}
+                  </div>
+                )}
+              </td>
               <td>
                 <b>{formatEur(i.grossCents, { decimals: true })}</b>
               </td>
@@ -219,23 +272,43 @@ export default async function AdminInvoices({
                     </Submit>
                   </form>
                 )}
-                {i.status === "ISSUED" && (
-                  <>
+                {i.number && i.status !== "DRAFT" && (
+                  <div className="row-actions" style={{ gap: 6 }}>
                     <a href={`/fatura/${i.id}`} target="_blank" rel="noopener">
                       PDF
-                    </a>{" "}
-                    <form action={paidAction} style={{ display: "inline" }}>
+                    </a>
+                    <a href={`/fatura/${i.id}?format=xml`}>E-fatura XML</a>
+                    {i.status === "PAID" && <span className="muted">{fmtDate(i.paidAt)}</span>}
+                  </div>
+                )}
+                {i.status === "ISSUED" && i.kind === "INVOICE" && (
+                  <form action={paidAction} style={{ display: "inline" }}>
+                    <input type="hidden" name="id" value={i.id} />
+                    <Submit className="btn btn-o btn-sm" pendingText="…">
+                      Ödendi
+                    </Submit>
+                  </form>
+                )}
+                {(i.status === "ISSUED" || i.status === "PAID") && i.kind === "INVOICE" && (
+                  <details>
+                    <summary className="muted" style={{ fontSize: 12 }}>
+                      İptal faturası kes
+                    </summary>
+                    <form action={creditAction} className="form" style={{ marginTop: 6 }}>
                       <input type="hidden" name="id" value={i.id} />
+                      <input
+                        name="reason"
+                        required
+                        minLength={5}
+                        maxLength={200}
+                        placeholder="Neden (ör. yanlış palet sayısı)"
+                        aria-label={`${i.number} iptal nedeni`}
+                      />
                       <Submit className="btn btn-o btn-sm" pendingText="…">
-                        Ödendi
+                        İptal faturasını kes
                       </Submit>
                     </form>
-                  </>
-                )}
-                {i.status === "PAID" && (
-                  <a href={`/fatura/${i.id}`} target="_blank" rel="noopener">
-                    PDF · {fmtDate(i.paidAt)}
-                  </a>
+                  </details>
                 )}
               </td>
             </tr>

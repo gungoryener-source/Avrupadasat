@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@avrupadasat/db";
 import { encryptField } from "@avrupadasat/db/crypto";
 import { currentPeriod } from "./demo-period";
-import { draftInvoice, issueInvoice } from "../src/server/billing";
+import { draftInvoice, encryptLegacyInvoices, issueInvoice } from "../src/server/billing";
 import { db } from "../src/server/db";
 import { saveEuParty } from "../src/server/eu-party";
 import { createQuote } from "../src/server/quotes";
@@ -187,6 +187,9 @@ async function upgradeDemo() {
     await syncSystemTasks(t.id);
   }
   await upgradeDemoFaz4();
+  // Faz 5a: eski düz tutarlı faturaları şifrele
+  const enc = await encryptLegacyInvoices();
+  if (enc) console.log(`Demo yükseltme (Faz 5): ${enc} fatura şifrelendi`);
 }
 
 /**

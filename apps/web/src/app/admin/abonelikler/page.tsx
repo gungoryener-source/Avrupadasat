@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { withAmounts } from "@/server/billing";
 import { can } from "@avrupadasat/core/roles";
 import { formatEur, packages } from "@avrupadasat/core/pricing";
 import type { Prisma } from "@avrupadasat/db";
@@ -163,7 +164,8 @@ export default async function Subscriptions({
                     <td data-l="Son fatura">
                       {inv ? (
                         <>
-                          {inv.period} · {formatEur(inv.grossCents, { decimals: true })}{" "}
+                          {inv.period} ·{" "}
+                          {formatEur(withAmounts(inv).grossCents, { decimals: true })}{" "}
                           <Badge
                             tone={
                               inv.status === "PAID"

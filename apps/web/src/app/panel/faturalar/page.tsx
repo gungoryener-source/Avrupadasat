@@ -1,4 +1,5 @@
 import { forTenant } from "@avrupadasat/db";
+import { withAmounts } from "@/server/billing";
 import { formatEur } from "@avrupadasat/core/pricing";
 import { fmtDate } from "@/components/AppShell";
 import { db } from "@/server/db";
@@ -9,10 +10,12 @@ export const metadata = { title: "Faturalar" };
 
 export default async function InvoicesPage() {
   const s = await requireClient("invoice.read");
-  const invs = await forTenant(db(), s.actor.tenantId).invoice.findMany({
-    where: { status: { not: "DRAFT" } },
-    orderBy: { issuedAt: "desc" },
-  });
+  const invs = await forTenant(db(), s.actor.tenantId)
+    .invoice.findMany({
+      where: { status: { not: "DRAFT" } },
+      orderBy: { issuedAt: "desc" },
+    })
+    .then((r) => r.map(withAmounts));
   return (
     <>
       <h1>Faturalar</h1>
@@ -36,7 +39,14 @@ export default async function InvoicesPage() {
         <tbody>
           {invs.map((i) => (
             <tr key={i.id}>
-              <td className="mono">{i.number}</td>
+              <td className="mono">
+                {i.number}
+                {i.kind === "CREDIT_NOTE" && (
+                  <div>
+                    <span className="tag">İptal faturası</span>
+                  </div>
+                )}
+              </td>
               <td>{i.period}</td>
               <td>{formatEur(i.netCents, { decimals: true })}</td>
               <td>
@@ -51,7 +61,8 @@ export default async function InvoicesPage() {
               <td>
                 <a href={`/fatura/${i.id}`} target="_blank" rel="noopener">
                   PDF
-                </a>
+                </a>{" "}
+                · <a href={`/fatura/${i.id}?format=xml`}>E-fatura (XML)</a>
               </td>
             </tr>
           ))}

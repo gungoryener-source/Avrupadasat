@@ -1,4 +1,5 @@
 import { nowMs } from "@/server/clock";
+import { withAmounts } from "@/server/billing";
 import Link from "next/link";
 import { forTenant } from "@avrupadasat/db";
 import { formatEur } from "@avrupadasat/core/pricing";
@@ -47,11 +48,13 @@ export default async function TaxPage() {
       orderBy: { createdAt: "desc" },
       take: 10,
     }),
-    t.invoice.findMany({
-      where: { status: { not: "DRAFT" } },
-      orderBy: { period: "desc" },
-      take: 6,
-    }),
+    t.invoice
+      .findMany({
+        where: { status: { not: "DRAFT" } },
+        orderBy: { period: "desc" },
+        take: 6,
+      })
+      .then((r) => r.map(withAmounts)),
   ]);
   const upcoming = filings
     .filter((f) => f.status !== "COMPLETED")

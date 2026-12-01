@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { withAmounts } from "@/server/billing";
 import { forTenant } from "@avrupadasat/db";
 import { formatEur, packages } from "@avrupadasat/core/pricing";
 import { fmtDate } from "@/components/AppShell";
@@ -27,11 +28,13 @@ export default async function SubscriptionPage() {
       where: { id: s.actor.tenantId },
       select: { packageCode: true, status: true },
     }),
-    t.invoice.findMany({
-      where: { status: { not: "DRAFT" } },
-      orderBy: { period: "desc" },
-      take: 24,
-    }),
+    t.invoice
+      .findMany({
+        where: { status: { not: "DRAFT" } },
+        orderBy: { period: "desc" },
+        take: 24,
+      })
+      .then((r) => r.map(withAmounts)),
     t.contract.findFirst({ orderBy: { signedAt: "desc" } }),
   ]);
   const code = tenant.packageCode as keyof typeof packages | null;
