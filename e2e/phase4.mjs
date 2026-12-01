@@ -272,6 +272,29 @@ try {
   await ap.locator("tbody tr", { hasText: kesikNo }).getByText("İptal", { exact: true }).waitFor();
   s.ok();
 
+  s = step("Abonelik: müşteri fesih talebi, ekip onayı ve geri alma; ödeme bilgisi");
+  await op.goto(`${BASE}/panel/abonelik`);
+  await op.getByText("Banka havalesi").waitFor();
+  await op.getByLabel("Aboneliğimi feshetmek istiyorum").check();
+  await op.getByRole("button", { name: "Fesih talebi gönder" }).click();
+  await op
+    .getByText(/Fesih talebiniz .*alındı/)
+    .first()
+    .waitFor();
+  await ap.goto(`${BASE}/admin/abonelikler`);
+  const crow = ap.locator("li", { hasText: "E2E Tekstil" }).filter({ hasText: "onay bekliyor" });
+  await crow.getByRole("button", { name: "Feshi onayla" }).click();
+  await ap.locator("li", { hasText: "E2E Tekstil" }).filter({ hasText: "(onaylandı)" }).waitFor();
+  await op.goto(`${BASE}/panel/abonelik`);
+  await op.getByText(/Fesih onaylandı/).waitFor();
+  await ap
+    .locator("li", { hasText: "E2E Tekstil" })
+    .getByRole("button", { name: "Geri al" })
+    .click();
+  await ap.waitForTimeout(800);
+  assert((await ap.locator("li", { hasText: "(onaylandı)" }).count()) === 0, "fesih geri alınmadı");
+  s.ok();
+
   s = step("Skor kartı ekipte görünüyor, partnere kapalı; cron gizli anahtarsız 401");
   await ap.goto(`${BASE}/admin/partnerler`);
   await ap.getByText("Depo Partner").waitFor();

@@ -17,6 +17,13 @@ export function PackageForm({ tenantId, current }: { tenantId: string; current: 
         ))}
       </select>
       <input name="note" placeholder="Not (ör. talep no)" maxLength={300} aria-label="Not" />
+      <label
+        className="chk"
+        style={{ fontSize: 12 }}
+        title="Düşürme normalde ay başında yürürlüğe girer"
+      >
+        <input type="checkbox" name="immediate" /> Hemen
+      </label>
       <Submit className="btn btn-o btn-sm" pendingText="…">
         Kaydet
       </Submit>

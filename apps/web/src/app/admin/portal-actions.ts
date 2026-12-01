@@ -300,11 +300,14 @@ export async function changePackageAction(_: FormState, fd: FormData): Promise<F
     str(fd, "packageCode"),
     str(fd, "note"),
     await clientIp(),
+    fd.get("immediate") === "on",
   );
   if (!r.ok) return { error: r.error };
   revalidatePath("/admin/abonelikler");
   refreshTenant(tenantId);
-  return { ok: "Paket güncellendi; müşteriye bildirildi. Ödeme alınmadı." };
+  return {
+    ok: "Paket değişikliği kaydedildi; müşteriye bildirildi. Yükseltme hemen, düşürme ay başında yürürlüğe girer; aylık ücret faturada gün bazlı hesaplanır.",
+  };
 }
 
 /* ---------- Personel ---------- */

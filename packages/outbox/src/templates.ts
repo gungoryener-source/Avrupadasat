@@ -103,6 +103,25 @@ export const templates = {
       ],
       button: { label: "Faturalarım", href: panel },
     }),
+  /** Vadesi geçen fatura: 1 nazik hatırlatma, 2 birinci ihtar, 3 ikinci (son) ihtar */
+  invoiceReminder: (number: string, gross: string, level: number, days: number, panel: string) =>
+    layout(
+      level === 1
+        ? `Ödeme hatırlatması: ${number}`
+        : `${level === 2 ? "1." : "2."} ihtar: ${number}`,
+      {
+        title: level === 1 ? "Ödemeniz henüz ulaşmadı" : "Faturanız hâlâ ödenmedi",
+        paragraphs: [
+          `${number} numaralı faturanızın (${gross}) vadesi ${days} gün önce doldu.`,
+          level === 1
+            ? "Ödemeyi yaptıysanız bu e-postayı dikkate almayın. Banka bilgileri ve ödeme açıklaması panelinizde."
+            : level === 2
+              ? "Lütfen ödemeyi 7 gün içinde yapın. Sorun varsa finans ekibimize yazın; birlikte çözüm bulalım."
+              : "Bu son hatırlatmadır. Ödeme yapılmazsa yeni sevkiyat kabulü durdurulabilir. Depodaki siparişleriniz gönderilmeye devam eder.",
+        ],
+        button: { label: "Faturalarım", href: panel },
+      },
+    ),
   /** Panel kullanıcısına uygulama içi bildirimin e-posta kopyası (belge, destek, görev…) */
   notice: (subject: string, lines: string[], link: string) =>
     layout(subject, {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { withAmounts } from "@/server/billing";
-import { can } from "@avrupadasat/core/roles";
+import { can, isExternal } from "@avrupadasat/core/roles";
+import { tenantScope } from "@/server/admin-data";
 import { formatEur, packages } from "@avrupadasat/core/pricing";
 import type { Prisma } from "@avrupadasat/db";
 import { fmtDate } from "@/components/AppShell";
@@ -20,8 +21,38 @@ import { IconCard } from "@/components/site/Icons";
 import { db } from "@/server/db";
 import { PACKAGE_LABEL, TENANT_STATUS } from "@/server/labels";
 import { requireStaff } from "@/server/session";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { confirmCancellation, setBillingHold, withdrawCancellation } from "@/server/subscriptions";
+import { cancellationEnd, daysOverdue, REMINDER_LABEL } from "@avrupadasat/core/subscription";
+import { Submit } from "@/components/Submit";
 
 export const metadata = { title: "Abonelikler" };
+
+async function cancelDecisionAction(fd: FormData) {
+  "use server";
+  const s = await requireStaff("subscription.manage");
+  const tenantId = String(fd.get("tenantId") ?? "");
+  const r =
+    fd.get("op") === "confirm"
+      ? await confirmCancellation(s.actor, tenantId)
+      : await withdrawCancellation(s.actor, tenantId);
+  revalidatePath("/admin/abonelikler");
+  if (!r.ok) redirect(`/admin/abonelikler?hata=${encodeURIComponent(r.error)}`);
+}
+
+async function holdAction(fd: FormData) {
+  "use server";
+  const s = await requireStaff("invoice.write");
+  const r = await setBillingHold(
+    s.actor,
+    String(fd.get("tenantId") ?? ""),
+    fd.get("op") === "on",
+    String(fd.get("reason") ?? ""),
+  );
+  revalidatePath("/admin/abonelikler");
+  if (!r.ok) redirect(`/admin/abonelikler?hata=${encodeURIComponent(r.error)}`);
+}
 
 export default async function Subscriptions({
   searchParams,
@@ -31,6 +62,29 @@ export default async function Subscriptions({
   const s = await requireStaff("invoice.read");
   const q = sp(await searchParams);
   const manage = can(s.actor.role, "subscription.manage");
+  const finance = can(s.actor.role, "invoice.write");
+  const now = new Date();
+  const [cancels, overdue] = await Promise.all([
+    db().tenant.findMany({
+      where: {
+        cancelRequestedAt: { not: null },
+        ...(isExternal(s.actor.role) ? { id: { in: [...(s.actor.partnerTenantIds ?? [])] } } : {}),
+      },
+      select: { id: true, name: true, cancelRequestedAt: true, cancelEffectiveOn: true },
+      orderBy: { cancelRequestedAt: "asc" },
+    }),
+    db()
+      .invoice.findMany({
+        where: { kind: "INVOICE", status: "ISSUED", dueAt: { lt: now }, ...tenantScope(s.actor) },
+        include: {
+          tenant: { select: { id: true, name: true, billingHold: true, billingHoldReason: true } },
+        },
+        orderBy: { dueAt: "asc" },
+        take: 100,
+      })
+      .then((r) => r.map(withAmounts)),
+  ]);
+  const dayFmt = (d: Date) => d.toLocaleDateString("tr-TR", { timeZone: "UTC" });
   const page = pageNum(q.sayfa);
   const size = 25;
   const where: Prisma.TenantWhereInput = {
@@ -82,6 +136,127 @@ export default async function Subscriptions({
         ))}
         <Stat label="Paket yok" value={count(null)} hint="açık firma" />
       </div>
+      {q.hata && (
+        <p className="alert-err" role="alert">
+          {String(q.hata).slice(0, 200)}
+        </p>
+      )}
+      {cancels.length > 0 && (
+        <Card title={`Fesih talepleri (${cancels.length})`}>
+          <ul className="ls">
+            {cancels.map((c) => {
+              const end = c.cancelEffectiveOn ?? cancellationEnd(c.cancelRequestedAt!);
+              return (
+                <li key={c.id}>
+                  <div className="ls-main">
+                    <Link href={`/admin/musteriler/${c.id}?sekme=fatura`}>{c.name}</Link>
+                    <small>
+                      Talep {fmtDate(c.cancelRequestedAt)} · son gün{" "}
+                      {dayFmt(new Date(+end - 86_400_000))}
+                      {c.cancelEffectiveOn ? " (onaylandı)" : " (onay bekliyor)"}
+                    </small>
+                  </div>
+                  {manage && (
+                    <form action={cancelDecisionAction} className="row-actions">
+                      <input type="hidden" name="tenantId" value={c.id} />
+                      {!c.cancelEffectiveOn && (
+                        <button className="btn btn-sm" name="op" value="confirm">
+                          Feshi onayla
+                        </button>
+                      )}
+                      <button className="btn btn-o btn-sm" name="op" value="withdraw">
+                        Geri al
+                      </button>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+      {overdue.length > 0 && (
+        <Card title={`Vadesi geçen faturalar (${overdue.length})`}>
+          <div className="tw" style={{ border: 0 }}>
+            <table className="tbl tbl-stack">
+              <thead>
+                <tr>
+                  <th>Firma</th>
+                  <th>Fatura</th>
+                  <th className="num">Tutar</th>
+                  <th>Gecikme</th>
+                  <th>Gönderilen</th>
+                  <th>Sevkiyat bekletme</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overdue.map((i) => (
+                  <tr key={i.id}>
+                    <td>{i.tenant.name}</td>
+                    <td data-l="Fatura" className="mono">
+                      <a href={`/fatura/${i.id}`} target="_blank" rel="noopener">
+                        {i.number}
+                      </a>
+                    </td>
+                    <td data-l="Tutar" className="num">
+                      {formatEur(i.grossCents, { decimals: true })}
+                    </td>
+                    <td data-l="Gecikme">{daysOverdue(i.dueAt, now)} gün</td>
+                    <td data-l="Gönderilen">
+                      {i.reminderLevel ? (
+                        <Badge tone={i.reminderLevel >= 3 ? "red" : "amber"}>
+                          {REMINDER_LABEL[i.reminderLevel as 1 | 2 | 3]}
+                        </Badge>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td data-l="Bekletme">
+                      {i.tenant.billingHold ? (
+                        <>
+                          <Badge tone="red">Açık</Badge>{" "}
+                          {finance && (
+                            <form action={holdAction} style={{ display: "inline" }}>
+                              <input type="hidden" name="tenantId" value={i.tenant.id} />
+                              <input type="hidden" name="op" value="off" />
+                              <Submit className="btn btn-o btn-sm" pendingText="…">
+                                Kaldır
+                              </Submit>
+                            </form>
+                          )}
+                        </>
+                      ) : finance ? (
+                        <form action={holdAction} className="row-actions">
+                          <input type="hidden" name="tenantId" value={i.tenant.id} />
+                          <input type="hidden" name="op" value="on" />
+                          <input
+                            name="reason"
+                            required
+                            minLength={5}
+                            maxLength={300}
+                            placeholder="Neden"
+                            aria-label={`${i.tenant.name} bekletme nedeni`}
+                            defaultValue={`${i.number} ödenmedi`}
+                          />
+                          <Submit className="btn btn-o btn-sm" pendingText="…">
+                            Yeni sevkiyatı beklet
+                          </Submit>
+                        </form>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>
+            Hatırlatmalar otomatik gider (vade +3, +14, +28 gün). Bekletme yalnız yeni sevkiyat
+            bildirimini durdurur; depodaki siparişler gönderilmeye devam eder.
+          </p>
+        </Card>
+      )}
       {requests.length > 0 && (
         <Card title={`Bekleyen paket değişikliği talepleri (${requests.length})`}>
           <ul className="ls">

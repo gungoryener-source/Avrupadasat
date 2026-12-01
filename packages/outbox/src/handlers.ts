@@ -125,6 +125,21 @@ const handlers: Partial<Record<EventType, Handler>> = {
       "home",
     );
   },
+  "invoice.reminder.v1": async (payload, row, ports) => {
+    const p = eventSchemas["invoice.reminder.v1"].parse(payload);
+    await toTenant(
+      ports,
+      row.tenantId,
+      templates.invoiceReminder(
+        p.number,
+        formatEur(p.grossCents, { decimals: true }),
+        p.level,
+        p.daysOverdue,
+        `${ports.appUrl}/panel/abonelik`,
+      ),
+      "home",
+    );
+  },
   // Yalnız kayıt amaçlı olaylar: bildirim yok
   "order.created.v1": async () => undefined,
   "order.shipped.v1": async () => undefined,

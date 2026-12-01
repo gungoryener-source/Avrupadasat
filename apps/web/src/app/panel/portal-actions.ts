@@ -6,6 +6,7 @@ import { packages } from "@avrupadasat/core/pricing";
 import { can } from "@avrupadasat/core/roles";
 import { forTenant } from "@avrupadasat/db";
 import { audit } from "@/server/audit";
+import { requestCancellation } from "@/server/subscriptions";
 import { db } from "@/server/db";
 import { notifyDocumentUploaded, uploadDocument } from "@/server/documents";
 import { markRead, notifyStaff } from "@/server/notifications";
@@ -171,6 +172,19 @@ export async function requestPlanChangeAction(_: FormState, fd: FormData): Promi
   });
   revalidatePath("/panel/abonelik");
   return { ok: `Talebiniz alındı (#${r.number}). Ekibimiz koşulları teyit edip size dönecek.` };
+}
+
+/** Fesih talebi (firma sahibi); ekip onaylayınca bitiş tarihi kesinleşir */
+export async function requestCancelAction(_: FormState, fd: FormData): Promise<FormState> {
+  const s = await requireClient("subscription.request");
+  const reason = String(fd.get("reason") ?? "").trim();
+  if (fd.get("confirm") !== "on") return { error: "Onay kutusunu işaretleyin" };
+  const r = await requestCancellation(s.actor, reason);
+  if (!r.ok) return { error: r.error };
+  revalidatePath("/panel/abonelik");
+  return {
+    ok: `Fesih talebiniz alındı. Sözleşmeye göre hizmetiniz ${r.lastDay.toLocaleDateString("tr-TR", { timeZone: "UTC" })} tarihine kadar sürer; ekibimiz onaylayıp stok tahliyesini planlar.`,
+  };
 }
 
 /** Düşük stok eşiği (müşteri kendi ürünü için belirler) */

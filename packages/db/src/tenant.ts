@@ -18,6 +18,7 @@ export const TENANT_SCOPED_MODELS = new Set([
   "StocktakeLine",
   "ReturnRequest",
   "ReturnPhoto",
+  "SubscriptionPeriod",
   "MarketplaceConnection",
   "Order",
   "OrderLine",
