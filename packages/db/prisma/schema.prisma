@@ -472,6 +472,61 @@ model Appointment {
   @@index([email])
 }
 
+enum FulfillmentMode {
+  WAREHOUSE
+  DROPSHIP
+}
+
+enum DropshipStatus {
+  OPEN
+  SHIPPED
+  CANCELLED
+}
+
+/// Firmanın dropship tedarikçisi. Portal erişimi tek bağlantıyla (token; hash + şifreli kopya).
+model Supplier {
+  id              String   @id @default(cuid())
+  tenantId        String
+  name            String
+  email           String
+  country         String   @default("TR")
+  leadTimeDays    Int      @default(3)
+  active          Boolean  @default(true)
+  portalTokenHash String?  @unique
+  portalTokenEnc  String?
+  createdAt       DateTime @default(now())
+
+  orders DropshipOrder[]
+
+  @@index([tenantId])
+}
+
+/// Tedarikçiye giden sipariş (PO): bir pazaryeri siparişinin o tedarikçiye düşen satırları
+model DropshipOrder {
+  id          String         @id @default(cuid())
+  tenantId    String
+  orderId     String
+  supplierId  String
+  status      DropshipStatus @default(OPEN)
+  /// [{ sku, supplierSku, name, quantity, priceCents }]
+  lines       Json
+  valueCents  Int            @default(0)
+  dueBy       DateTime
+  carrier     String?
+  trackingNo  String?
+  shippedAt   DateTime?
+  trackingPushedAt  DateTime?
+  trackingPushError String?
+  remindedAt  DateTime?
+  createdAt   DateTime       @default(now())
+
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, supplierId])
+  @@index([tenantId, status, dueBy])
+  @@index([supplierId, status])
+}
+
 /// Talep aşama geçmişi (huni raporu ve aşama süreleri için)
 model LeadStageChange {
   id          String      @id @default(cuid())
@@ -584,6 +639,10 @@ model StockItem {
   updatedAt         DateTime  @updatedAt
   /// Faz 8: kanala bildirilen miktarı etkileyen son değişiklik (veritabanı tetikleyicisi yazar)
   stockChangedAt    DateTime  @default(now())
+  /// Dropshipping: ürün tedarikçiden doğrudan alıcıya gönderilir (depo stoğu ayrılmaz)
+  fulfillmentMode   FulfillmentMode @default(WAREHOUSE)
+  supplierId        String?
+  supplierSku       String?
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 

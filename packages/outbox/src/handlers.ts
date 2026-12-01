@@ -143,6 +143,18 @@ const handlers: Partial<Record<EventType, Handler>> = {
       templates.appointmentRequested(p.name, p.company, `${day} ${p.slot}`),
     );
   },
+  "dropship.created.v1": async (payload, _row, ports) => {
+    const p = eventSchemas["dropship.created.v1"].parse(payload);
+    await ports.sendMail(
+      p.supplierEmail,
+      templates.dropshipOrder(
+        p.supplierName,
+        p.lines,
+        new Date(p.dueBy).toLocaleDateString("tr-TR"),
+        `${ports.appUrl}/tedarikci/${ports.decrypt(p.tokenEnc)}`,
+      ),
+    );
+  },
   "quote.accepted.v1": async (payload, _row, ports) => {
     const p = eventSchemas["quote.accepted.v1"].parse(payload);
     await toOps(ports, "Teklif onaylandı — onboarding başlat", [`Paket: ${p.packageCode}`]);

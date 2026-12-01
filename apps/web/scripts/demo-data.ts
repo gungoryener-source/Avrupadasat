@@ -11,6 +11,7 @@ import { draftInvoice, encryptLegacyInvoices, issueInvoice } from "../src/server
 import { db } from "../src/server/db";
 import { saveEuParty } from "../src/server/eu-party";
 import { createQuote } from "../src/server/quotes";
+import { createSupplier, setProductFulfillment } from "../src/server/dropship";
 import { contentOf, ensureDraft, saveReport, sendReport } from "../src/server/eligibility";
 import { assignLead, setLeadStatus, submitLead } from "../src/server/leads";
 import {
@@ -466,6 +467,30 @@ async function main() {
       companyForm: "GMBH",
       actorUserId: admin.id,
     });
+  }
+  // Dropshipping örneği: tedarikçi ve tedarikçiden gönderilen bir ürün (kurgusal)
+  if (!(await db().supplier.findFirst({ where: { tenantId: T } }))) {
+    const sup = await createSupplier(
+      T,
+      {
+        name: "Demo Tedarikçi (Uşak)",
+        email: "tedarikci@demo.invalid",
+        country: "TR",
+        leadTimeDays: 3,
+      },
+      admin.id,
+    );
+    if (sup.ok) {
+      const item = await db().stockItem.create({
+        data: {
+          tenantId: T,
+          sku: "DS-HALI-01",
+          name: "El dokuma kilim (dropship, demo)",
+          priceCents: 14_900,
+        },
+      });
+      await setProductFulfillment(T, item.id, "DROPSHIP", sup.id, "UH-KLM-01", admin.id);
+    }
   }
   await upgradeDemo();
   console.info(

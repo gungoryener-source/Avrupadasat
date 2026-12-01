@@ -152,7 +152,14 @@ export default async function OrdersPage({
     registrationState(s.actor.tenantId),
     db().tenant.findUnique({ where: { id: s.actor.tenantId }, select: { commissionBps: true } }),
     t.stockItem.findMany({
-      select: { sku: true, name: true, quantity: true, reserved: true, priceCents: true },
+      select: {
+        sku: true,
+        name: true,
+        quantity: true,
+        reserved: true,
+        priceCents: true,
+        fulfillmentMode: true,
+      },
       orderBy: { sku: "asc" },
       take: 2000,
     }),
@@ -277,6 +284,7 @@ export default async function OrdersPage({
                   name: p.name,
                   available: p.quantity - p.reserved,
                   priceCents: p.priceCents,
+                  dropship: p.fulfillmentMode === "DROPSHIP",
                 }))}
               />
             )}

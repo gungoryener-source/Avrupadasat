@@ -4,6 +4,7 @@
  */
 import { db } from "./db";
 import { AWAITING_REPORT, LEAD_STAGE_LABEL } from "@avrupadasat/core/sales";
+import { remindOverdueDropship } from "./dropship";
 import { notifyStaff, notifyTenant, notifyUsers } from "./notifications";
 import { TAX_KIND_LABEL } from "./company";
 
@@ -98,6 +99,7 @@ export async function runReminders(now = new Date()) {
     sent++;
   }
   sent += await runLeadReminders(now);
+  sent += await remindOverdueDropship(now);
   return { sent };
 }
 

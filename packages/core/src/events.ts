@@ -142,6 +142,16 @@ export const appointmentRequestedV1 = z.object({
   slot: z.string().max(5),
 });
 
+/** Tedarikçiye yeni dropship siparişi → portal bağlantılı e-posta */
+export const dropshipCreatedV1 = z.object({
+  dropshipOrderId: z.string(),
+  supplierEmail: z.email(),
+  supplierName: z.string().max(120),
+  lines: z.number().int().min(1),
+  dueBy: z.string(),
+  tokenEnc: z.string(),
+});
+
 export const orderCreatedV1 = z.object({
   orderId: z.string(),
   channel: z.string(),
@@ -202,6 +212,7 @@ export const eventSchemas = {
   "contract.signed.v1": contractSignedV1,
   "followup.due.v1": followUpDueV1,
   "appointment.requested.v1": appointmentRequestedV1,
+  "dropship.created.v1": dropshipCreatedV1,
   "registration.status_changed.v1": registrationStatusChangedV1,
   "shipment.status_changed.v1": shipmentStatusChangedV1,
 } as const;

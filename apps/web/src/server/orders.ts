@@ -15,6 +15,7 @@ import {
   type MarketplaceAdapter,
 } from "./marketplace";
 import { addToLots, lotNote, takeFromLots, type LotRef } from "./lots";
+import { createDropshipOrders, dropshipMap, splitOrderLines } from "./dropship-orders";
 import { emit } from "./outbox";
 import { registrationState } from "./panel";
 
@@ -262,6 +263,8 @@ async function importOne(
 ): Promise<"imported" | "held" | "duplicate"> {
   try {
     return await db().$transaction(async (tx) => {
+      // Dropship ürünleri depodan ayrılmaz; tedarikçi siparişi (PO) açılır
+      const { warehouse, bySupplier } = splitOrderLines(ext.lines, await dropshipMap(tx, tenantId));
       const order = await tx.order.create({
         data: {
           tenantId,
@@ -277,7 +280,7 @@ async function importOne(
       });
       // Rezervasyon: koşullu güncelleme ile yarış durumunda negatif stok oluşmaz
       let ok = true;
-      for (const l of ext.lines) {
+      for (const l of warehouse) {
         const n = await tx.$executeRaw`
           UPDATE "StockItem" SET "reserved" = "reserved" + ${l.quantity}
           WHERE "tenantId" = ${tenantId} AND "sku" = ${l.sku} AND "quantity" - "reserved" >= ${l.quantity}`;
@@ -291,7 +294,10 @@ async function importOne(
         throw new HoldError();
       }
       await tx.order.update({ where: { id: order.id }, data: { status: "ALLOCATED" } });
-      await tx.workOrder.create({ data: { tenantId, orderId: order.id, type: "PICK_PACK" } });
+      // Depodan gönderilecek satır yoksa toplama iş emri açılmaz
+      if (warehouse.length)
+        await tx.workOrder.create({ data: { tenantId, orderId: order.id, type: "PICK_PACK" } });
+      if (bySupplier.size) await createDropshipOrders(tx, tenantId, order.id, bySupplier);
       await emit(
         tx,
         "order.created.v1",
@@ -429,7 +435,8 @@ export async function retryHeld(tenantId: string, orderId: string): Promise<OpRe
   if (!o) return { ok: false, reason: "Beklemede sipariş bulunamadı" };
   try {
     await db().$transaction(async (tx) => {
-      for (const l of o.lines) {
+      const { warehouse, bySupplier } = splitOrderLines(o.lines, await dropshipMap(tx, tenantId));
+      for (const l of warehouse) {
         const n = await tx.$executeRaw`
           UPDATE "StockItem" SET "reserved" = "reserved" + ${l.quantity}
           WHERE "tenantId" = ${tenantId} AND "sku" = ${l.sku} AND "quantity" - "reserved" >= ${l.quantity}`;
@@ -439,7 +446,9 @@ export async function retryHeld(tenantId: string, orderId: string): Promise<OpRe
         where: { id: o.id },
         data: { status: "ALLOCATED", holdReason: null },
       });
-      await tx.workOrder.create({ data: { tenantId, orderId: o.id, type: "PICK_PACK" } });
+      if (warehouse.length)
+        await tx.workOrder.create({ data: { tenantId, orderId: o.id, type: "PICK_PACK" } });
+      if (bySupplier.size) await createDropshipOrders(tx, tenantId, o.id, bySupplier);
     });
     return { ok: true };
   } catch (e) {
@@ -464,8 +473,17 @@ export async function shipOrder(
   if (!o) return { ok: false, reason: "Sipariş bulunamadı" };
   if (o.status !== "ALLOCATED" && o.status !== "PACKED")
     return { ok: false, reason: "Yalnız hazırlanan veya paketlenen sipariş kargolanabilir" };
+  // Dropship satırları tedarikçi gönderir: depo stoğundan düşülmez, bu takip numarasıyla bildirilmez
+  const dsSkus = new Set(
+    (await t.dropshipOrder.findMany({ where: { orderId: o.id }, select: { lines: true } })).flatMap(
+      (d) => (d.lines as { sku: string }[]).map((l) => l.sku),
+    ),
+  );
+  const whLines = o.lines.filter((l) => !dsSkus.has(l.sku));
+  if (!whLines.length)
+    return { ok: false, reason: "Bu siparişin tüm ürünleri tedarikçiden gönderilir" };
   await db().$transaction(async (tx) => {
-    for (const l of o.lines) {
+    for (const l of whLines) {
       await tx.stockItem.update({
         where: { tenantId_sku: { tenantId, sku: l.sku } },
         data: { quantity: { decrement: l.quantity }, reserved: { decrement: l.quantity } },
@@ -529,7 +547,7 @@ export async function shipOrder(
         o.externalId,
         carrier,
         trackingNo,
-        o.lines.map((l) => ({ externalLineId: l.externalLineId, quantity: l.quantity })),
+        whLines.map((l) => ({ externalLineId: l.externalLineId, quantity: l.quantity })),
       )
       .then(() =>
         db().order.update({

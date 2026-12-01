@@ -34,6 +34,8 @@ export const TENANT_SCOPED_MODELS = new Set([
   "TicketMessage",
   "Task",
   "TaxFiling",
+  "Supplier",
+  "DropshipOrder",
 ]);
 
 const READ_OPS = new Set([

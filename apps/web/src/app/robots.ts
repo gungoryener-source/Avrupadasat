@@ -20,6 +20,7 @@ export default function robots(): MetadataRoute.Robots {
           "/teklif",
           "/rapor",
           "/takip-iptal",
+          "/tedarikci",
           "/sifre",
           "/giris",
           "/lp",

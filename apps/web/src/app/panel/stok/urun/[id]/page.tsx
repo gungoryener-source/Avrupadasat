@@ -12,6 +12,7 @@ import { Submit } from "@/components/Submit";
 import { db } from "@/server/db";
 import { STAGE_LABEL } from "@/server/labels";
 import { requireClient } from "@/server/session";
+import { FulfillmentForm } from "../../../tedarikciler/forms";
 import { incomingBySku, listMovements, lotsBySku } from "@/server/stock";
 import { ProductCardForm } from "@/components/panel/ProductCardForm";
 import { lookupTariff } from "@/server/taric";
@@ -91,6 +92,27 @@ export default async function ProductPage({
               <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
                 Bu kategoride parti no ve son kullanma tarihi zorunludur. Siparişler önce
                 SKT&apos;si en yakın partiden gönderilir; SKT&apos;si geçmiş parti gönderilmez.
+              </p>
+            )}
+          </Card>
+          <Card title="Gönderim modu">
+            {write ? (
+              <FulfillmentForm
+                id={item.id}
+                mode={item.fulfillmentMode}
+                supplierId={item.supplierId}
+                supplierSku={item.supplierSku}
+                suppliers={await t.supplier.findMany({
+                  where: { active: true },
+                  select: { id: true, name: true },
+                  orderBy: { name: "asc" },
+                })}
+              />
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>
+                {item.fulfillmentMode === "DROPSHIP"
+                  ? "Tedarikçiden doğrudan alıcıya (dropship)"
+                  : "Almanya deposundan"}
               </p>
             )}
           </Card>

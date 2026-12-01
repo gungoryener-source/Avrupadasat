@@ -15,7 +15,14 @@ const empty = (key: number): Row => ({ key, sku: "", qty: "1", price: "" });
 export function ManualOrderForm({
   products,
 }: {
-  products: { sku: string; name: string; available: number; priceCents: number | null }[];
+  products: {
+    sku: string;
+    name: string;
+    available: number;
+    priceCents: number | null;
+    /** Tedarikçiden doğrudan gönderilir (depo stoğu kullanılmaz) */
+    dropship?: boolean;
+  }[];
 }) {
   const [rows, setRows] = useState<Row[]>([empty(1)]);
   const seq = useRef(1);
@@ -90,7 +97,8 @@ export function ManualOrderForm({
               <option value="">Ürün seçin</option>
               {products.map((p) => (
                 <option key={p.sku} value={p.sku}>
-                  {p.sku} · {p.name} ({p.available} kullanılabilir)
+                  {p.sku} · {p.name} (
+                  {p.dropship ? "tedarikçiden" : `${p.available} kullanılabilir`})
                 </option>
               ))}
             </select>

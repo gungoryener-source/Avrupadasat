@@ -123,6 +123,27 @@ describe("outbox işleyici", () => {
     for (const s of sent) expect(s.mail.text).toContain("https://x.test/takip-iptal/l1.sig");
   });
 
+  it("dropship: tedarikçiye portal bağlantılı sipariş e-postası", async () => {
+    const { p, sent } = ports();
+    await processRow(
+      row({
+        type: "dropship.created.v1",
+        payload: {
+          dropshipOrderId: "d1",
+          supplierEmail: "siparis@usak.test",
+          supplierName: "Uşak Halı",
+          lines: 2,
+          dueBy: "2026-12-04T00:00:00.000Z",
+          tokenEnc: "tok",
+        },
+      }),
+      p,
+    );
+    expect(sent[0]!.to).toBe("siparis@usak.test");
+    expect(sent[0]!.mail.text).toContain("https://x.test/tedarikci/TOK");
+    expect(sent[0]!.mail.text).toContain("4.12.2026");
+  });
+
   it("davet: çözülmüş bağlantıyla, düz metin ve HTML'de", async () => {
     const { p, sent } = ports();
     const r = await processRow(

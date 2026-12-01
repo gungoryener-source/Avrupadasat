@@ -153,6 +153,16 @@ export const templates = {
       ],
       note: "Takviminize eklemek için talep sonrası sayfadaki .ics dosyasını kullanabilirsiniz.",
     }),
+  dropshipOrder: (supplier: string, lines: number, dueBy: string, link: string) =>
+    layout("Yeni gönderim siparişi", {
+      title: "Yeni gönderim siparişi",
+      paragraphs: [
+        `Merhaba ${supplier}, alıcıya doğrudan gönderilmesi gereken yeni bir sipariş var (${lines} ürün satırı).`,
+        `Lütfen ${dueBy} tarihine kadar gönderip takip numarasını portala girin. Alıcı adresi ve gümrük notu portaldadır.`,
+      ],
+      button: { label: "Tedarikçi portalını aç", href: link },
+      note: "Bu bağlantı size özeldir; başkalarıyla paylaşmayın.",
+    }),
   leadReceived: (company: string) =>
     layout("Talebiniz alındı", {
       title: "Uygunluk raporu talebiniz alındı",
