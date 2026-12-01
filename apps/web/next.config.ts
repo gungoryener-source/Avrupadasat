@@ -53,7 +53,7 @@ const nextConfig: NextConfig = {
       },
       // Token içeren sayfalar: Referer ile token sızmasın, önbelleğe alınmasın
       {
-        source: "/(teklif|sifre|rapor)/:path*",
+        source: "/(teklif|sifre|rapor|takip-iptal)/:path*",
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },

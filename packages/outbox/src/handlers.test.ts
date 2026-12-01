@@ -93,6 +93,36 @@ describe("outbox işleyici", () => {
     expect(sent[0]!.mail.text).toContain("AVV) 2026-12-01-taslak");
   });
 
+  it("takip ve süre hatırlatması: abonelikten çıkma bağlantısı her e-postada", async () => {
+    const base = {
+      leadId: "l1",
+      email: "a@b.co",
+      companyName: "Koza",
+      kind: "report",
+      step: 1,
+      unsubscribeToken: "l1.sig",
+    };
+    const { p, sent } = ports();
+    await processRow(row({ type: "followup.due.v1", payload: base }), p);
+    await processRow(
+      row({
+        type: "followup.due.v1",
+        payload: {
+          ...base,
+          kind: "quote",
+          step: 0,
+          quoteNumber: "AS-2026-0002",
+          validUntil: "2026-12-20T00:00:00.000Z",
+        },
+      }),
+      p,
+    );
+    expect(sent[0]!.mail.subject).toBe("Uygunluk raporunuzla ilgili sorunuz var mı?");
+    expect(sent[0]!.mail.text).toContain("https://x.test/gorusme-planla");
+    expect(sent[1]!.mail.subject).toBe("Teklifinizin geçerliliği doluyor: AS-2026-0002");
+    for (const s of sent) expect(s.mail.text).toContain("https://x.test/takip-iptal/l1.sig");
+  });
+
   it("davet: çözülmüş bağlantıyla, düz metin ve HTML'de", async () => {
     const { p, sent } = ports();
     const r = await processRow(

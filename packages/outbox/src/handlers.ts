@@ -110,6 +110,39 @@ const handlers: Partial<Record<EventType, Handler>> = {
       ),
     );
   },
+  "followup.due.v1": async (payload, _row, ports) => {
+    const p = eventSchemas["followup.due.v1"].parse(payload);
+    const unsub = `${ports.appUrl}/takip-iptal/${p.unsubscribeToken}`;
+    await ports.sendMail(
+      p.email,
+      p.step === 0 && p.quoteNumber && p.validUntil
+        ? templates.quoteExpiry(
+            p.companyName,
+            p.quoteNumber,
+            new Date(p.validUntil).toLocaleDateString("tr-TR"),
+            unsub,
+          )
+        : templates.followUp(
+            p.kind,
+            p.step,
+            p.companyName,
+            `${ports.appUrl}/gorusme-planla`,
+            unsub,
+          ),
+    );
+  },
+  "appointment.requested.v1": async (payload, _row, ports) => {
+    const p = eventSchemas["appointment.requested.v1"].parse(payload);
+    const day = new Date(`${p.preferredOn}T12:00:00Z`).toLocaleDateString("tr-TR", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    });
+    await ports.sendMail(
+      p.email,
+      templates.appointmentRequested(p.name, p.company, `${day} ${p.slot}`),
+    );
+  },
   "quote.accepted.v1": async (payload, _row, ports) => {
     const p = eventSchemas["quote.accepted.v1"].parse(payload);
     await toOps(ports, "Teklif onaylandı — onboarding başlat", [`Paket: ${p.packageCode}`]);

@@ -137,8 +137,8 @@ export default async function PublicReport({ params }: { params: Promise<{ token
           </p>
         </section>
         <div className="row" style={{ gap: 12, marginTop: 18 }}>
-          <Link className="btn" href="/iletisim">
-            Teklif ve görüşme talep et
+          <Link className="btn" href="/gorusme-planla">
+            Ücretsiz görüşme planla
           </Link>
           <Link href="/fiyatlar">Fiyatları incele</Link>
         </div>

@@ -103,6 +103,56 @@ export const templates = {
       button: { label: "Onaylı teklifi görüntüle", href: link },
       note: "Bu onayı siz yapmadıysanız lütfen hemen bu e-postayı yanıtlayın.",
     }),
+  followUp: (
+    kind: "report" | "quote",
+    step: number,
+    company: string,
+    meet: string,
+    unsub: string,
+  ) => {
+    const report = kind === "report";
+    const subject = report
+      ? step === 1
+        ? "Uygunluk raporunuzla ilgili sorunuz var mı?"
+        : step === 2
+          ? "Avrupa'da satışa geçiş: sonraki adımlar"
+          : "Uygunluk raporunuz hâlâ elinizde mi?"
+      : step === 1
+        ? "Teklifimizle ilgili sorularınızı yanıtlayalım"
+        : step === 2
+          ? "Teklifiniz hakkında kısa bir hatırlatma"
+          : "Teklifinizle ilgili son hatırlatma";
+    return layout(subject, {
+      title: subject,
+      paragraphs: [
+        `Merhaba, ${company} için gönderdiğimiz ${report ? "Avrupa Uygunluk Raporu" : "teklif"} hakkında aklınıza takılanları konuşmak isteriz.`,
+        report
+          ? "Rapordaki kontrol listesini, maliyet tahminini veya şirket modelini birlikte gözden geçirmek için 20 dakikalık ücretsiz bir görüşme planlayabilirsiniz."
+          : "Kapsam, fiyat veya başlangıç tarihiyle ilgili sorularınızı teklif sayfasından iletebilir ya da görüşme planlayabilirsiniz. Teklif bağlantısı ilk e-postamızda yer alıyor.",
+        "Bu e-postayı yanıtlayarak da bize ulaşabilirsiniz.",
+      ],
+      button: { label: "Görüşme planla", href: meet },
+      note: `Bu hatırlatmaları almak istemiyorsanız: ${unsub}`,
+    });
+  },
+  quoteExpiry: (company: string, number: string, validUntil: string, unsub: string) =>
+    layout(`Teklifinizin geçerliliği doluyor: ${number}`, {
+      title: "Teklifinizin geçerliliği doluyor",
+      paragraphs: [
+        `Merhaba, ${company} için gönderdiğimiz ${number} numaralı teklif ${validUntil} tarihine kadar geçerlidir.`,
+        "Teklifi ilk e-postamızdaki bağlantıdan inceleyip onaylayabilirsiniz. Süre dolduktan sonra güncel bir teklif hazırlayabiliriz.",
+      ],
+      note: `Bu hatırlatmaları almak istemiyorsanız: ${unsub}`,
+    }),
+  appointmentRequested: (name: string, company: string, when: string) =>
+    layout("Görüşme talebiniz alındı", {
+      title: "Görüşme talebiniz alındı",
+      paragraphs: [
+        `Merhaba ${name}, ${company} için ${when} (Almanya saati) tercihli ön görüşme talebinizi aldık.`,
+        "Ekibimiz saati bir iş günü içinde onaylayacak veya size uygun başka bir saat önerecek.",
+      ],
+      note: "Takviminize eklemek için talep sonrası sayfadaki .ics dosyasını kullanabilirsiniz.",
+    }),
   leadReceived: (company: string) =>
     layout("Talebiniz alındı", {
       title: "Uygunluk raporu talebiniz alındı",

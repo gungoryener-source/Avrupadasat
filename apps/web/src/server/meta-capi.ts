@@ -8,8 +8,13 @@ import { createHash } from "node:crypto";
 const norm = (s: string) => createHash("sha256").update(s.trim().toLowerCase()).digest("hex");
 const normPhone = (s: string) => createHash("sha256").update(s.replace(/\D/g, "")).digest("hex");
 
+/** Sunucu taraflı gönderilen Meta standart olayları */
+export type CapiEventName = "Lead" | "Schedule" | "CompleteRegistration" | "Contact";
+
 export interface CapiLead {
   eventId: string;
+  /** Varsayılan "Lead" */
+  eventName?: CapiEventName;
   email: string;
   phone: string;
   sourceUrl: string;
@@ -21,7 +26,7 @@ export function buildCapiPayload(e: CapiLead, now = Date.now()) {
   return {
     data: [
       {
-        event_name: "Lead",
+        event_name: e.eventName ?? "Lead",
         event_time: Math.floor(now / 1000),
         event_id: e.eventId,
         action_source: "website",
@@ -36,6 +41,9 @@ export function buildCapiPayload(e: CapiLead, now = Date.now()) {
     ],
   };
 }
+
+/** Herhangi bir standart olay (Schedule, CompleteRegistration …); yalnız reklam onayıyla çağrılır */
+export const sendCapiEvent = (e: CapiLead) => sendCapiLead(e);
 
 export async function sendCapiLead(e: CapiLead): Promise<"sent" | "mock" | "error"> {
   const pixel = process.env.META_PIXEL_ID;

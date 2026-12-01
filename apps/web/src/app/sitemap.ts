@@ -27,6 +27,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...guides.map((g) => u(`/rehber/${g.slug}`, 0.6, g.updated)),
     u("/sss", 0.6),
     u("/iletisim", 0.5),
+    u("/gorusme-planla", 0.5),
     ...legal.map((l) => u(`/${l.slug}`, 0.2, l.updated)),
   ];
 }

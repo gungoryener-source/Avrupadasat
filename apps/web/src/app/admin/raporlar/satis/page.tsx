@@ -76,6 +76,12 @@ export default async function SalesFunnelPage({
           </Link>
         ))}
         <a href={`/admin/raporlar/satis/csv?gun=${days}`}>CSV indir</a>
+        <Link prefetch={false} href="/admin/raporlar/satis/donusum?tur=won">
+          Google Ads dönüşümleri (kazanılan)
+        </Link>
+        <Link prefetch={false} href="/admin/raporlar/satis/donusum?tur=rapor">
+          Google Ads dönüşümleri (rapor)
+        </Link>
       </p>
       <div className="stats" style={{ gridTemplateColumns: "repeat(4, minmax(0,1fr))" }}>
         <Stat label="Talep" value={f.total.leads} hint={`${f.total.won} kazanılan`} />

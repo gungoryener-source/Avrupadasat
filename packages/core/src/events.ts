@@ -118,6 +118,28 @@ export const contractSignedV1 = z.object({
   tokenEnc: z.string(),
 });
 
+/** Takip e-postası zamanı geldi (Faz 6d; core/followup). step 0 = teklif süresi hatırlatması */
+export const followUpDueV1 = z.object({
+  leadId: z.string(),
+  email: z.email(),
+  companyName: z.string().max(200),
+  kind: z.enum(["report", "quote"]),
+  step: z.number().int().min(0).max(3),
+  quoteNumber: z.string().optional(),
+  validUntil: z.string().optional(),
+  unsubscribeToken: z.string().max(100),
+});
+
+/** Sitede görüşme randevusu talep edildi → talep edene "alındı" e-postası (Faz 6d) */
+export const appointmentRequestedV1 = z.object({
+  appointmentId: z.string(),
+  email: z.email(),
+  name: z.string().max(120),
+  company: z.string().max(200),
+  preferredOn: z.string(),
+  slot: z.string().max(5),
+});
+
 export const orderCreatedV1 = z.object({
   orderId: z.string(),
   channel: z.string(),
@@ -176,6 +198,8 @@ export const eventSchemas = {
   "report.sent.v1": reportSentV1,
   "quote.accepted.v1": quoteAcceptedV1,
   "contract.signed.v1": contractSignedV1,
+  "followup.due.v1": followUpDueV1,
+  "appointment.requested.v1": appointmentRequestedV1,
   "registration.status_changed.v1": registrationStatusChangedV1,
   "shipment.status_changed.v1": shipmentStatusChangedV1,
 } as const;

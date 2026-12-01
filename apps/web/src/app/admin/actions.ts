@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { issueToken } from "@/server/auth";
 import { LEAD_STAGES, LOST_REASON_CODES } from "@avrupadasat/core/sales";
+import { setAppointmentStatus } from "@/server/appointments";
 import { assignLead, setLeadStatus } from "@/server/leads";
 import { createQuote, markQuestionAnswered, sendQuote } from "@/server/quotes";
 import { requireStaff } from "@/server/session";
@@ -87,4 +88,12 @@ export async function markQuestionAction(fd: FormData) {
   const quoteId = z.string().min(1).parse(fd.get("quoteId"));
   await markQuestionAnswered(id, s.userId);
   revalidatePath(`/admin/teklifler/${quoteId}`);
+}
+
+export async function setAppointmentStatusAction(fd: FormData) {
+  const s = await requireStaff("lead.write");
+  const id = z.string().min(1).parse(fd.get("id"));
+  const status = z.enum(["REQUESTED", "CONFIRMED", "CANCELLED", "DONE"]).parse(fd.get("status"));
+  await setAppointmentStatus(id, status, s.userId);
+  revalidatePath("/admin/randevular");
 }

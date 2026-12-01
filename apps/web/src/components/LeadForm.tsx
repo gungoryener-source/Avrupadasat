@@ -162,19 +162,24 @@ export function LeadForm({ id = "rapor-formu" }: { id?: string }) {
 
 /** Dönüşüm ölçümü: aynı event_id Pixel ve CAPI'de; Enhanced Conversions için e-posta hash'i (yalnız reklam onayıyla) */
 export function useLeadTracking(state: LeadState) {
+  return useFormTracking(state, "generate_lead", "uygunluk_raporu");
+}
+
+/** Genel form ölçümü (generate_lead, schedule, sign_up …); başarı durumunda bir kez tetiklenir */
+export function useFormTracking(state: { ok?: boolean } | undefined, event: string, form: string) {
   const [meta, setMeta] = useState({ eventId: "", ads: false, url: "", emailHash: "" });
 
   useEffect(() => {
     if (state?.ok)
       track(
-        "generate_lead",
+        event,
         {
-          form: "uygunluk_raporu",
+          form,
           ...(meta.emailHash ? { user_data: { sha256_email_address: meta.emailHash } } : {}),
         },
         meta.eventId || undefined,
       );
-  }, [state, meta]);
+  }, [state, meta, event, form]);
 
   // Gönderim anında: aynı event_id hem Pixel hem CAPI'de; Enhanced Conversions için e-posta hash'i (yalnız reklam onayıyla)
   function onSubmitCapture(e: React.FormEvent<HTMLFormElement>) {

@@ -14,6 +14,8 @@ export type AuditAction =
   | "lead.assigned"
   | "quote.created"
   | "quote.sent"
+  | "appointment.requested"
+  | "appointment.status_changed"
   | "quote.rejected"
   | "quote.question"
   | "quote.expired"

@@ -394,10 +394,19 @@ model Lead {
   lostNote       String?
   /// WON/LOST anı
   closedAt       DateTime?
+  /// Takip e-postaları (Faz 6d; core/followup): dizi türü, başlangıç, gönderilen adım
+  followUpKind      String?
+  followUpAnchorAt  DateTime?
+  followUpStep      Int       @default(0)
+  followUpStoppedAt DateTime?
+  expiryNoticeSentAt DateTime?
+  /// Takip e-postalarından çıkış (bağlantıyla)
+  unsubscribedAt    DateTime?
   tenant Tenant? @relation(fields: [tenantId], references: [id])
   quotes Quote[]
   stageChanges LeadStageChange[]
   reports EligibilityReport[]
+  appointments Appointment[]
 
   @@index([status, createdAt])
   @@index([assigneeId, status])
@@ -429,6 +438,38 @@ model EligibilityReport {
   lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
 
   @@unique([leadId, version])
+}
+
+enum AppointmentStatus {
+  REQUESTED
+  CONFIRMED
+  CANCELLED
+  DONE
+}
+
+/// Sitedeki görüşme randevusu talebi (Faz 6d). Takvim entegrasyonu yok; .ics dosyası verilir.
+model Appointment {
+  id          String            @id @default(cuid())
+  leadId      String?
+  name        String
+  company     String
+  email       String
+  phone       String
+  /// Tercih edilen gün (Europe/Berlin takvim günü) ve saat dilimi ("10:00")
+  preferredOn DateTime          @db.Date
+  slot        String
+  topic       String?
+  status      AppointmentStatus @default(REQUESTED)
+  consentKvkk Boolean
+  attribution Json              @default("{}")
+  handledById String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  lead Lead? @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([status, preferredOn])
+  @@index([email])
 }
 
 /// Talep aşama geçmişi (huni raporu ve aşama süreleri için)

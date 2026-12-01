@@ -283,11 +283,9 @@ export default async function ReportEditor({
           {REPORT_DISCLAIMER}
         </p>
       </div>
-      {draft && (
-        <div style={{ marginTop: 16 }}>
-          <SendReport id={r.id} leadId={id} />
-        </div>
-      )}
+      <div style={{ marginTop: 16 }}>
+        <SendReport id={r.id} leadId={id} draft={draft} />
+      </div>
     </>
   );
 }

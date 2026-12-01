@@ -17,6 +17,7 @@ import { encryptField } from "@avrupadasat/db/crypto";
 import { evaluate } from "../content/wizard";
 import { audit } from "./audit";
 import { db } from "./db";
+import { startFollowUp } from "./followups";
 import { moveLead } from "./leads";
 import { emit } from "./outbox";
 import { randomToken, sha256 } from "./tokens";
@@ -162,8 +163,10 @@ export async function sendReport(
       },
     });
     if (upd.count !== 1) return { ok: false as const, error: "Rapor zaten gönderildi" };
-    if (!["QUOTED", "WON", "LOST", "REPORT_SENT"].includes(r.lead.status))
+    if (!["QUOTED", "WON", "LOST"].includes(r.lead.status)) {
       await moveLead(tx, r.leadId, "REPORT_SENT", actorUserId);
+      await startFollowUp(tx, r.leadId, "report", now);
+    }
     await emit(tx, "report.sent.v1", {
       reportId,
       companyName: r.lead.companyName,

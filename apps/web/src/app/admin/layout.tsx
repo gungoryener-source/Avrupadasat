@@ -53,8 +53,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       title: "Müşteri",
       items: [
         { href: "/admin/musteriler", label: "Müşteriler", icon: "users", perm: "tenant.read" },
-        { href: "/admin/talepler", label: "Başvurular", icon: "inbox", perm: "lead.read" },
+        { href: "/admin/talepler", label: "Satış hattı", icon: "inbox", perm: "lead.read" },
         { href: "/admin/teklifler", label: "Teklifler", icon: "file", perm: "lead.read" },
+        { href: "/admin/randevular", label: "Görüşmeler", icon: "message", perm: "lead.read" },
       ],
     },
     {

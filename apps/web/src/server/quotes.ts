@@ -20,6 +20,7 @@ import { Prisma, type Quote } from "@avrupadasat/db";
 import { audit } from "./audit";
 import { issueToken } from "./auth";
 import { db } from "./db";
+import { startFollowUp, stopFollowUp } from "./followups";
 import { legalDoc } from "./legal-docs";
 import { moveLead } from "./leads";
 import { notifyStaff, notifyUsers } from "./notifications";
@@ -122,6 +123,7 @@ export async function sendQuote(quoteId: string, actorUserId: string): Promise<s
       where: { id: q.id },
       data: { status: "SENT", sentAt: new Date(), publicTokenHash: sha256(token) },
     });
+    if (q.lead.status !== "WON") await startFollowUp(tx, q.lead.id, "quote");
     await emit(tx, "quote.sent.v1", {
       quoteId: q.id,
       number: q.number,
@@ -150,7 +152,8 @@ export function linesOf(q: Pick<Quote, "lines">): QuoteLine[] {
   return q.lines as unknown as QuoteLine[];
 }
 
-export type AcceptResult = { ok: true; tenantId: string } | { ok: false; reason: string };
+export type AcceptResult =
+  { ok: true; tenantId: string; email: string; phone: string } | { ok: false; reason: string };
 
 export interface AcceptInput {
   signerName: string;
@@ -337,7 +340,7 @@ export async function acceptQuote(
     });
   if (!result) return { ok: false, reason: "Bu teklif zaten onaylandı" };
   if (result.needsInvite) await issueToken(result.userId, "INVITE");
-  return { ok: true, tenantId: result.tenantId };
+  return { ok: true, tenantId: result.tenantId, email: lead.email, phone: lead.phone };
 }
 
 /** Sorumluya (yoksa satış yetkililerine) bildirim */
@@ -419,6 +422,7 @@ export async function askQuoteQuestion(
   if (open >= 10) return { ok: false, reason: "Yanıt bekleyen çok sayıda sorunuz var" };
   await db().$transaction(async (tx) => {
     const qq = await tx.quoteQuestion.create({ data: { quoteId: q.id, body: text } });
+    await stopFollowUp(tx, q.lead!.id);
     await audit(
       { action: "quote.question", entity: "QuoteQuestion", entityId: qq.id, meta: {}, ip },
       tx,

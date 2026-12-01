@@ -105,6 +105,8 @@ export async function moveLead(
       status: to,
       stageChangedAt: now,
       closedAt: isClosed(to) ? now : null,
+      // Kapanan talebe takip e-postası gitmez
+      ...(isClosed(to) ? { followUpStoppedAt: now } : {}),
       lostReason: to === "LOST" ? (extra.lostReason ?? null) : null,
       lostNote: to === "LOST" ? (extra.lostNote?.slice(0, 1000) ?? null) : null,
     },

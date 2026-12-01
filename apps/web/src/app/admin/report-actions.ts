@@ -82,7 +82,7 @@ export async function sendReportAction(_: SendReportState, fd: FormData): Promis
   const id = z.string().min(1).parse(fd.get("id"));
   const leadId = z.string().min(1).parse(fd.get("leadId"));
   const r = await sendReport(id, s.userId);
+  // Düzenleme sayfası yenilenmez: tek seferlik bağlantı bu bileşende gösterilir
   revalidatePath(`/admin/talepler/${leadId}`);
-  revalidatePath(`/admin/talepler/${leadId}/rapor`);
   return r.ok ? { link: `${env.appUrl}/rapor/${r.token}` } : { error: r.error };
 }

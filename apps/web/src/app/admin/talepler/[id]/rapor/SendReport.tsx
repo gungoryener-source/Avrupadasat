@@ -3,8 +3,13 @@ import { useActionState } from "react";
 import { Submit } from "@/components/Submit";
 import { sendReportAction } from "../../../report-actions";
 
-export function SendReport({ id, leadId }: { id: string; leadId: string }) {
+/**
+ * Sayfa gönderimden sonra yenilense de bileşen aynı yerde kalır (draft=false) ve tek seferlik
+ * bağlantıyı göstermeye devam eder; taslak değilse ve bağlantı yoksa hiçbir şey göstermez.
+ */
+export function SendReport({ id, leadId, draft }: { id: string; leadId: string; draft: boolean }) {
   const [state, action] = useActionState(sendReportAction, undefined);
+  if (!draft && !state?.link) return null;
   return (
     <form action={action} className="form">
       <input type="hidden" name="id" value={id} />
