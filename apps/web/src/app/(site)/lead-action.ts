@@ -17,6 +17,7 @@ const ATTR_KEYS = [
   "gclid",
   "fbclid",
   "landingPath",
+  "landingVariant",
 ] as const;
 
 /** Çok adımlı formun ek yanıtları; tek adımlı form göndermez (undefined döner) */

@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { contact, whatsappHref } from "@avrupadasat/core/company.config";
 import type { ContentPage } from "@/content/types";
+import { WhatsAppLink } from "./WhatsAppButton";
 import { LeadForm } from "@/components/LeadForm";
 import { breadcrumbLd, faqLd, JsonLd, pageLd } from "./JsonLd";
 
@@ -45,8 +47,10 @@ export function ContentView({
       </div>
       <div className="wrap content-grid">
         <div className="prose">
-          {page.sections.map((s) => (
+          {page.sections.map((s, i) => (
             <section key={s.h2}>
+              {/* Uzun sayfalarda ara CTA (CLAUDE.md § 7b): 4+ bölümde 2. bölümden sonra */}
+              {page.cta && page.sections.length >= 4 && i === 2 && <MidCta />}
               <h2>{s.h2}</h2>
               {s.paragraphs?.map((p) => (
                 <p key={p.slice(0, 40)}>{p}</p>
@@ -127,5 +131,35 @@ export function ContentView({
         )}
       </div>
     </article>
+  );
+}
+
+/** Ara CTA: rapor formuna ve (tanımlıysa) WhatsApp'a kısa yol */
+function MidCta() {
+  const wa = whatsappHref(contact().whatsapp);
+  return (
+    <aside
+      className="card mid-cta"
+      aria-label="Ücretsiz değerlendirme"
+      style={{ margin: "20px 0" }}
+    >
+      <p style={{ margin: 0 }}>
+        <b>Sorunuz mu var?</b> Ürününüz için ücretsiz uygunluk raporu isteyin veya 20 dakikalık ön
+        görüşme planlayın.
+      </p>
+      <p className="row" style={{ gap: 12, marginBottom: 0 }}>
+        <a className="btn btn-sm" href="#sayfa-formu">
+          Ücretsiz rapor iste
+        </a>
+        <Link className="btn btn-o btn-sm" href="/gorusme-planla">
+          Görüşme planla
+        </Link>
+        {wa && (
+          <WhatsAppLink className="btn btn-o btn-sm" href={wa} place="rehber-ara">
+            WhatsApp
+          </WhatsAppLink>
+        )}
+      </p>
+    </aside>
   );
 }

@@ -47,7 +47,14 @@ export function useAttribution() {
 
 export const TURNSTILE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 
-export function LeadForm({ id = "rapor-formu" }: { id?: string }) {
+export function LeadForm({
+  id = "rapor-formu",
+  extra = {},
+}: {
+  id?: string;
+  /** Ek gizli alanlar (ör. reklam sayfası varyantı) */
+  extra?: Record<string, string>;
+}) {
   const [state, action] = useActionState(submitLeadAction, undefined);
   const attr = useAttribution();
   const fe = state && !state.ok ? (state.fieldErrors ?? {}) : {};
@@ -67,7 +74,7 @@ export function LeadForm({ id = "rapor-formu" }: { id?: string }) {
       <input type="hidden" name="adsConsent" defaultValue="0" />
       <input type="hidden" name="sourceUrl" defaultValue="" />
       {state && !state.ok && state.error && <p className="alert-err">{state.error}</p>}
-      {Object.entries(attr).map(([k, v]) => (
+      {Object.entries({ ...attr, ...extra }).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
       <div aria-hidden style={{ position: "absolute", left: "-9999px" }}>

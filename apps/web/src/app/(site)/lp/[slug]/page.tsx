@@ -60,7 +60,7 @@ export default async function LandingPage({
         </div>
         <div className="card">
           <h2 style={{ marginTop: 0, fontSize: 20 }}>{c.cta}</h2>
-          <LeadForm id={`lp-${slug}`} />
+          <LeadForm id={`lp-${slug}`} extra={{ landingVariant: `${slug}:${v}` }} />
         </div>
       </main>
     </>

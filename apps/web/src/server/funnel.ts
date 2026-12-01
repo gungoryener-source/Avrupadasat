@@ -29,6 +29,7 @@ export async function salesFunnel(days: number, now = new Date()) {
       lostReason: l.lostReason,
       source: leadSource(a),
       campaign: a.utmCampaign?.trim() || null,
+      variant: a.landingVariant?.trim() || null,
       reached: new Set<LeadStage>([
         l.status as LeadStage,
         ...l.stageChanges.map((c) => c.toStatus as LeadStage),

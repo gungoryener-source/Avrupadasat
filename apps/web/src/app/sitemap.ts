@@ -2,6 +2,7 @@ import { siteUrl } from "@avrupadasat/core/site-url";
 import type { MetadataRoute } from "next";
 import { guides } from "@/content/guides";
 import { legal } from "@/content/legal";
+import { caseStudies } from "@/content/trust";
 import { services } from "@/content/services";
 
 const site = siteUrl();
@@ -28,6 +29,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     u("/sss", 0.6),
     u("/iletisim", 0.5),
     u("/gorusme-planla", 0.5),
+    ...(caseStudies.length ? [u("/basari-hikayeleri", 0.5)] : []),
     ...legal.map((l) => u(`/${l.slug}`, 0.2, l.updated)),
   ];
 }

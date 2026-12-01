@@ -95,6 +95,26 @@ export const legal: ContentPage[] = [
             ["Google Ads (Enhanced Conversions)", "Reklam ölçümü", "Onay"],
             ["Meta Pixel ve Conversions API", "Reklam ölçümü", "Onay"],
             ["CRM ve e-posta altyapısı", "Talep ve müşteri iletişimi", "Sözleşme (m.6/1-b)"],
+            [
+              "Barındırma ve veritabanı [sağlayıcı adı]",
+              "Sitenin ve müşteri panelinin çalışması (AB içinde)",
+              "Sözleşme / meşru menfaat (m.6/1-b, f)",
+            ],
+            [
+              "E-posta gönderim hizmeti [sağlayıcı adı]",
+              "Talep, teklif, rapor ve bildirim e-postaları",
+              "Sözleşme (m.6/1-b)",
+            ],
+            [
+              "Virüs taraması (ClamAV veya Cloudmersive)",
+              "Yüklenen belgelerin güvenlik kontrolü",
+              "Meşru menfaat (m.6/1-f)",
+            ],
+            [
+              "Yapay zekâ metin taslağı (Anthropic Claude API)",
+              "Müşteri panelinde Almanca ürün metni ve mesaj çevirisi taslakları",
+              "Sözleşme (m.6/1-b)",
+            ],
           ],
         },
         note: "Onay vermediğiniz sürece istatistik ve reklam araçları yüklenmez.",

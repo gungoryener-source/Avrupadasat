@@ -54,6 +54,9 @@ export default async function StockPage({
             <Link className="btn btn-o btn-sm" href="/panel/stok/okut">
               Barkod okut
             </Link>
+            <Link className="btn btn-o btn-sm" href="/panel/stok/katalog">
+              Katalog feed&apos;i
+            </Link>
             <a className="btn btn-o btn-sm" href="/panel/stok/csv" download>
               CSV indir
             </a>

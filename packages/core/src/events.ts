@@ -15,6 +15,8 @@ export const attribution = z.object({
   gclid: z.string().max(200).optional(),
   fbclid: z.string().max(200).optional(),
   landingPath: z.string().max(300).optional(),
+  /** Reklam açılış sayfası ve A/B varyantı, ör. "amazon-almanya:b" (Faz 7) */
+  landingVariant: z.string().max(80).optional(),
 });
 
 /** Ücretsiz uygunluk raporu / ön değerlendirme formu */

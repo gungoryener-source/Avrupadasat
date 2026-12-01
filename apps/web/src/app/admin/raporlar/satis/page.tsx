@@ -114,6 +114,11 @@ export default async function SalesFunnelPage({
         </Card>
       </div>
       <div style={{ marginTop: 16 }}>
+        <Card title="Reklam sayfası A/B varyantları (/lp/…?v=a|b)">
+          <Rows rows={f.byVariant} empty="Varyant bilgisi olan talep yok." />
+        </Card>
+      </div>
+      <div style={{ marginTop: 16 }}>
         <Card title="Kaybedilme nedenleri">
           {f.lostReasons.length === 0 ? (
             <p className="muted" style={{ margin: 0 }}>

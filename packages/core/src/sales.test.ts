@@ -77,6 +77,7 @@ describe("satış hattı kuralları", () => {
         closedAt: d(11),
         source: "Doğrudan",
         campaign: "kis-2026",
+        variant: "amazon-almanya:b",
       }),
     ];
     const f = funnel(leads);
@@ -89,6 +90,7 @@ describe("satış hattı kuralları", () => {
       ["Doğrudan", 1],
     ]);
     expect(f.byCampaign).toEqual([expect.objectContaining({ key: "kis-2026", won: 1 })]);
+    expect(f.byVariant).toEqual([expect.objectContaining({ key: "amazon-almanya:b", won: 1 })]);
     expect(f.lostReasons).toEqual([{ code: "PRICE", label: "Fiyat yüksek bulundu", count: 1 }]);
   });
 

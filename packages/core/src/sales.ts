@@ -99,6 +99,8 @@ export interface FunnelLead {
   lostReason: string | null;
   source: string;
   campaign: string | null;
+  /** Reklam sayfası A/B varyantı ("slug:a"); yoksa null */
+  variant?: string | null;
   /** Bu talebin geçtiği aşamalar (geçmişten); mevcut aşama dahil */
   reached: ReadonlySet<LeadStage>;
 }
@@ -118,6 +120,8 @@ export interface FunnelReport {
   total: FunnelRow;
   bySource: FunnelRow[];
   byCampaign: FunnelRow[];
+  /** Reklam sayfası varyantına göre (A/B karşılaştırması) */
+  byVariant: FunnelRow[];
   /** Kazanılanlarda talep → kazanılma ortalaması (gün, 1 ondalık) */
   avgDaysToWin: number | null;
   lostReasons: { code: string; label: string; count: number }[];
@@ -175,6 +179,10 @@ export function funnel(leads: FunnelLead[]): FunnelReport {
       leads.filter((l) => l.campaign),
       (l) => l.campaign!,
     ),
+    byVariant: groupRows(
+      leads.filter((l) => l.variant),
+      (l) => l.variant!,
+    ).sort((a, b) => a.key.localeCompare(b.key)),
     avgDaysToWin: avg,
     lostReasons: [...reasons.entries()]
       .map(([code, count]) => ({

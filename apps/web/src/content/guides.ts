@@ -1,4 +1,5 @@
-import { formatEur, packages } from "@avrupadasat/core/pricing";
+import { estimateCustoms, IMPORT_VAT_PCT } from "@avrupadasat/core/eligibility";
+import { estimateMonthly, formatEur, operations, packages } from "@avrupadasat/core/pricing";
 import type { ContentPage } from "./types";
 
 const U = "2026-11-25";
@@ -135,6 +136,145 @@ export const guides: ContentPage[] = [
     },
     schema: "Article",
     updated: U,
+  },
+  {
+    slug: "almanyada-depo-fiyatlari",
+    title: "Almanya'da Depo ve Fulfillment Fiyatları 2026",
+    description:
+      "Almanya'da depo kiralama ve fulfillment ne kadar tutar? Palet başı depolama, mal kabul, toplama-paketleme, iade ve aylık örnek maliyet hesabı.",
+    kicker: "Rehber",
+    h1: "Almanya'da depo ve fulfillment fiyatları",
+    intro:
+      "Fulfillment maliyeti dört kalemden oluşur: depolama, mal kabul, sipariş başına toplama-paketleme ve iadeler. Aşağıdaki tutarlar yayınladığımız fiyat listesinden gelir; site, hesaplayıcı ve teklif aynı listeyi kullanır.",
+    sections: [
+      {
+        h2: "Fiyat listesi (KDV hariç)",
+        table: {
+          head: ["Kalem", "Birim", "Ücret"],
+          rows: [
+            ["Depolama", "palet / ay", formatEur(operations.storagePerPalletMonth)],
+            ["Mal kabul", "koli", formatEur(operations.inboundPerCarton, { decimals: true })],
+            ...operations.pickPackTiers
+              .slice()
+              .reverse()
+              .map((t, i, all) => [
+                "Toplama ve paketleme",
+                i === all.length - 1
+                  ? `sipariş (ayda ${t.above + 1}+)`
+                  : `sipariş (ayda ${t.above === 0 ? 1 : t.above + 1}–${all[i + 1]!.above})`,
+                formatEur(t.perOrder, { decimals: true }),
+              ]),
+            ["İade işleme", "ürün", formatEur(operations.returnPerItem, { decimals: true })],
+            [
+              "Amazon FBA'ya hazırlık",
+              "koli",
+              formatEur(operations.preFbaPerCarton, { decimals: true }),
+            ],
+          ],
+        },
+        note: "Kargo ücreti taşıyıcıya ve paket ölçüsüne göre ayrıca yansıtılır. Kurulum ücreti yoktur; aylık feshedilebilir.",
+      },
+      {
+        h2: "Örnek: 5 palet, ayda 200 sipariş",
+        paragraphs: [
+          (() => {
+            const e = estimateMonthly({
+              pallets: 5,
+              ordersPerMonth: 200,
+              skus: 20,
+              marketplace: false,
+              customerService: false,
+              accounting: false,
+            });
+            return `Depolama ${formatEur(e.storage)}, toplama-paketleme ${formatEur(e.pickPack)} ve ${packages.OPERASYON.name} paketi ${formatEur(e.subscription)} ile aylık toplam yaklaşık ${formatEur(e.total)} olur; sipariş başına ${formatEur(e.perOrder, { decimals: true })}. Kargo bu tutara dahil değildir.`;
+          })(),
+        ],
+      },
+      {
+        h2: "Maliyeti düşürmenin yolları",
+        bullets: [
+          "Az satan ürünleri büyük stokla göndermeyin; palet sayısı aylık maliyetin en büyük kalemi olabilir",
+          "Koli içi adetleri standartlaştırın; mal kabul koli başına ücretlendirilir",
+          "Aylık sipariş arttıkça sipariş başı toplama ücreti kademeli düşer",
+          "İade oranını düşürmek için Almanca ürün açıklaması ve ölçü tablolarını eksiksiz hazırlayın",
+        ],
+      },
+    ],
+    cta: {
+      title: "Hacminize göre maliyet",
+      text: "Fiyatlar sayfasındaki hesaplayıcıyla kendi palet ve sipariş sayınızı deneyin veya ücretsiz raporda birlikte hesaplayalım.",
+    },
+    schema: "Article",
+    updated: "2026-12-01",
+  },
+  {
+    slug: "almanya-gumruk-vergisi-hesaplama",
+    title: "Almanya'ya İhracatta Gümrük Vergisi ve İthalat KDV'si Hesaplama",
+    description:
+      "Türkiye'den Almanya'ya toplu sevkiyatta gümrük kıymeti, gümrük vergisi ve ithalat KDV'si nasıl hesaplanır? A.TR, TARIC ve örnek hesap.",
+    kicker: "Rehber",
+    h1: "Gümrük vergisi ve ithalat KDV'si nasıl hesaplanır?",
+    intro:
+      "Almanya'ya toplu gönderilen mallarda iki vergi kalemi vardır: gümrük vergisi ve ithalat KDV'si (Einfuhrumsatzsteuer). Aşağıdaki hesap sadeleştirilmiş bir tahmindir; kesin tutarı ürünün tarife pozisyonu ve gümrük beyanı belirler.",
+    sections: [
+      {
+        h2: "1. Gümrük kıymeti",
+        paragraphs: [
+          "Gümrük kıymeti, malın fatura bedeline AB sınırına kadar olan navlun ve sigorta eklenerek bulunur.",
+        ],
+      },
+      {
+        h2: "2. Gümrük vergisi",
+        paragraphs: [
+          "Oran, ürünün 10 haneli TARIC koduna göre AB'nin gümrük tarifesinden okunur. Türkiye ile AB arasındaki gümrük birliği kapsamındaki sanayi ürünlerinde A.TR dolaşım belgesiyle gümrük vergisi çoğunlukla uygulanmaz; tarım ve bazı işlenmiş tarım ürünleri ise kapsam dışındadır.",
+        ],
+      },
+      {
+        h2: "3. İthalat KDV'si",
+        paragraphs: [
+          `Matrah, gümrük kıymeti ile gümrük vergisinin toplamıdır. Genel oran %${IMPORT_VAT_PCT}'dur; bazı ürünlerde (ör. birçok gıda) indirimli oran uygulanır. Almanya'da KDV kaydı olan ithalatçı, ödediği ithalat KDV'sini genellikle indirim konusu yapabilir; bu nedenle asıl etkisi nakit akışıdır.`,
+        ],
+      },
+      {
+        h2: "Örnek hesap",
+        table: (() => {
+          const a = estimateCustoms({
+            goodsValueCents: 1_000_000,
+            freightCents: 50_000,
+            dutyRatePct: 0,
+            reducedVat: false,
+          });
+          const b = estimateCustoms({
+            goodsValueCents: 1_000_000,
+            freightCents: 50_000,
+            dutyRatePct: 4,
+            reducedVat: false,
+          });
+          return {
+            head: ["", "A.TR ile, %0 vergi", "Örnek %4 vergi"],
+            rows: [
+              ["Mal bedeli", formatEur(1_000_000), formatEur(1_000_000)],
+              ["Navlun + sigorta", formatEur(50_000), formatEur(50_000)],
+              ["Gümrük kıymeti", formatEur(a.customsValueCents), formatEur(b.customsValueCents)],
+              ["Gümrük vergisi", formatEur(a.dutyCents!), formatEur(b.dutyCents!)],
+              [
+                `İthalat KDV'si (%${IMPORT_VAT_PCT})`,
+                formatEur(a.importVatCents!),
+                formatEur(b.importVatCents!),
+              ],
+            ],
+          };
+        })(),
+        note: "Örnek oranlar açıklama amaçlıdır; ürününüzün oranı TARIC'ten kontrol edilmelidir. Gümrük müşaviri ve beyan ücretleri bu hesaba dahil değildir.",
+      },
+    ],
+    cta: {
+      title: "Ürününüz için hesaplayalım",
+      text: "Ücretsiz uygunluk raporunda ürününüzün GTİP koduna göre tahmini gümrük ve ithalat KDV'sini çıkarıyoruz.",
+    },
+    schema: "Article",
+    verify: ["Gümrük müşaviri: EUSt matrahı ve A.TR kapsamı ifadeleri"],
+    updated: "2026-12-01",
   },
 ];
 

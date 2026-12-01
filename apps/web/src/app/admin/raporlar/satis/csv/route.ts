@@ -41,6 +41,7 @@ export async function GET(req: Request) {
     line("toplam", f.total),
     ...f.bySource.map((r) => line("kanal", r)),
     ...f.byCampaign.map((r) => line("kampanya", r)),
+    ...f.byVariant.map((r) => line("lp_varyant", r)),
     ...f.lostReasons.map((r) => ["kayip_nedeni", r.label, r.count, "", "", "", "", ""]),
   ]);
   return new Response(csv, {

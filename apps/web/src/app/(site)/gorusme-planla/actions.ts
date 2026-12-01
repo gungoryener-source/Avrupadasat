@@ -10,7 +10,15 @@ export type AppointmentState =
   | { ok: false; error?: string; fieldErrors?: Record<string, string> }
   | undefined;
 
-const ATTR = ["utmSource", "utmMedium", "utmCampaign", "gclid", "fbclid", "landingPath"] as const;
+const ATTR = [
+  "utmSource",
+  "utmMedium",
+  "utmCampaign",
+  "gclid",
+  "fbclid",
+  "landingPath",
+  "landingVariant",
+] as const;
 
 export async function requestAppointmentAction(
   _: AppointmentState,
