@@ -51,6 +51,12 @@ export default async function Reports() {
   const eur = (c: number) => formatEur(c, { decimals: true });
   const links = [
     {
+      href: "/admin/raporlar/satis",
+      label: "Satış hunisi",
+      desc: "Talep → rapor → teklif → kazanılan, kanal ve kampanya kırılımı, kayıp nedenleri",
+      perm: "lead.read" as const,
+    },
+    {
       href: "/admin/partnerler",
       label: "Partner performans karnesi",
       desc: "Depo ve hizmet ortaklarının SLA sonuçları",

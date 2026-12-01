@@ -11,6 +11,7 @@ export type AuditAction =
   | "auth.password_set"
   | "lead.created"
   | "lead.status_changed"
+  | "lead.assigned"
   | "quote.created"
   | "quote.sent"
   | "quote.accepted"

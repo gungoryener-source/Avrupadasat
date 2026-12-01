@@ -5,20 +5,49 @@ import { LEAD_CHANNEL_LABEL, LEAD_EXPORT_STATUS_LABEL, leadProfile } from "@avru
 import { formatEur } from "@avrupadasat/core/pricing";
 import { fmtDate } from "@/components/AppShell";
 import { Submit } from "@/components/Submit";
+import { nowMs } from "@/server/clock";
 import { db } from "@/server/db";
 import { LEAD_STATUS_LABEL } from "@/server/leads";
 import { QUOTE_STATUS_LABEL } from "@/server/quotes";
 import { requireStaff } from "@/server/session";
-import { createQuoteAction, updateLeadAction } from "../../actions";
+import { formatDuration, LEAD_STAGE_LABEL, LOST_REASONS, reportSla } from "@avrupadasat/core/sales";
+import { assignLeadAction, createQuoteAction, updateLeadAction } from "../../actions";
+import { SlaBadge } from "@/components/SlaBadge";
 
-export default async function LeadDetail({ params }: { params: Promise<{ id: string }> }) {
+export default async function LeadDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ hata?: string }>;
+}) {
   await requireStaff("lead.read");
   const { id } = await params;
+  const { hata } = await searchParams;
   const lead = await db().lead.findUnique({
     where: { id },
-    include: { quotes: { orderBy: { createdAt: "desc" } } },
+    include: {
+      quotes: { orderBy: { createdAt: "desc" } },
+      stageChanges: { orderBy: { at: "asc" } },
+    },
   });
   if (!lead) notFound();
+  const staff = await db().user.findMany({
+    where: { staffRole: { not: null }, disabledAt: null },
+    select: { id: true, name: true, email: true },
+    orderBy: { name: "asc" },
+  });
+  const actorIds = [...new Set(lead.stageChanges.map((c) => c.actorUserId).filter(Boolean))];
+  const actors = new Map(
+    (
+      await db().user.findMany({
+        where: { id: { in: actorIds as string[] } },
+        select: { id: true, name: true, email: true },
+      })
+    ).map((u) => [u.id, u.name ?? u.email]),
+  );
+  const now = nowMs();
+  const sla = reportSla(lead.status, lead.reportDueAt, new Date(now));
   const attr = lead.attribution as Record<string, string>;
   const parsedProfile = leadProfile.safeParse(lead.profile);
   const profile = parsedProfile.success ? parsedProfile.data : {};
@@ -28,6 +57,18 @@ export default async function LeadDetail({ params }: { params: Promise<{ id: str
         <Link href="/admin/talepler">← Talepler</Link>
       </p>
       <h1>{lead.companyName}</h1>
+      {hata && (
+        <p className="alert-err" role="alert">
+          {hata}
+        </p>
+      )}
+      <p className="row" style={{ fontSize: 14, gap: 12 }}>
+        <span className="tag">{LEAD_STAGE_LABEL[lead.status]}</span>
+        <span className="muted">
+          Bu aşamada: {formatDuration(now - lead.stageChangedAt.getTime())}
+        </span>
+        <SlaBadge state={sla.state} hoursLeft={sla.hoursLeft} />
+      </p>
       <div className="g2">
         <div className="card">
           <h3>İletişim</h3>
@@ -108,11 +149,60 @@ export default async function LeadDetail({ params }: { params: Promise<{ id: str
             </select>
           </div>
           <div className="field">
+            <label htmlFor="lostReason">Kaybedilme nedeni (Kaybedildi için zorunlu)</label>
+            <select id="lostReason" name="lostReason" defaultValue={lead.lostReason ?? ""}>
+              <option value="">—</option>
+              {Object.entries(LOST_REASONS).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="lostNote">Kayıp açıklaması (isteğe bağlı)</label>
+            <input
+              id="lostNote"
+              name="lostNote"
+              maxLength={1000}
+              defaultValue={lead.lostNote ?? ""}
+            />
+          </div>
+          <div className="field">
             <label htmlFor="notes">Notlar (ön değerlendirme)</label>
             <textarea id="notes" name="notes" rows={5} defaultValue={lead.notes ?? ""} />
           </div>
           <Submit>Kaydet</Submit>
         </form>
+      </div>
+
+      <div className="g2" style={{ marginTop: 18 }}>
+        <form action={assignLeadAction} className="card inline-form">
+          <input type="hidden" name="id" value={lead.id} />
+          <div className="field">
+            <label htmlFor="assigneeId">Sorumlu</label>
+            <select id="assigneeId" name="assigneeId" defaultValue={lead.assigneeId ?? ""}>
+              <option value="">Atanmadı</option>
+              {staff.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name ?? u.email}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Submit>Ata</Submit>
+        </form>
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Aşama geçmişi</h3>
+          <ol style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
+            {lead.stageChanges.map((c) => (
+              <li key={c.id}>
+                {LEAD_STAGE_LABEL[c.toStatus]} · {fmtDate(c.at, true)}
+                {c.actorUserId && <span className="muted"> · {actors.get(c.actorUserId)}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
 
       <h2 style={{ marginTop: 28 }}>Teklifler</h2>

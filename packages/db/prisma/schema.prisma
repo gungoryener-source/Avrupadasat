@@ -46,6 +46,8 @@ enum PackageCode {
 
 enum LeadStatus {
   NEW
+  /// İlk görüşme yapıldı (Faz 6a)
+  CONTACTED
   REPORT_IN_PROGRESS
   REPORT_SENT
   QUOTED
@@ -344,10 +346,40 @@ model Lead {
   createdAt        DateTime   @default(now())
 
   notes  String?
+  /// Sorumlu satış/ekip kullanıcısı (User.id; ilişkisiz düz alan)
+  assigneeId     String?
+  /// Mevcut aşamaya geçiş anı (aşamada geçen süre)
+  stageChangedAt DateTime  @default(now())
+  /// Uygunluk raporu hedef zamanı (talep + 48 saat; core/sales REPORT_SLA_HOURS)
+  reportDueAt    DateTime?
+  /// Rapor gecikme hatırlatması gönderildi
+  overdueNotifiedAt DateTime?
+  /// Kaybedilme nedeni kodu (core/sales LOST_REASONS); LOST'ta zorunlu
+  lostReason     String?
+  lostNote       String?
+  /// WON/LOST anı
+  closedAt       DateTime?
   tenant Tenant? @relation(fields: [tenantId], references: [id])
   quotes Quote[]
+  stageChanges LeadStageChange[]
 
   @@index([status, createdAt])
+  @@index([assigneeId, status])
+}
+
+/// Talep aşama geçmişi (huni raporu ve aşama süreleri için)
+model LeadStageChange {
+  id          String      @id @default(cuid())
+  leadId      String
+  fromStatus  LeadStatus?
+  toStatus    LeadStatus
+  actorUserId String?
+  at          DateTime    @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, at])
+  @@index([toStatus, at])
 }
 
 model RegistrationTask {

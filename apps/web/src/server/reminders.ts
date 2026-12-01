@@ -3,7 +3,8 @@
  * (remindedAt alanı); belgelerde son 30 gün içinde aynı başlıkla tekrar gönderilmez.
  */
 import { db } from "./db";
-import { notifyTenant, notifyUsers } from "./notifications";
+import { AWAITING_REPORT, LEAD_STAGE_LABEL } from "@avrupadasat/core/sales";
+import { notifyStaff, notifyTenant, notifyUsers } from "./notifications";
 import { TAX_KIND_LABEL } from "./company";
 
 const DAY = 86400_000;
@@ -96,5 +97,60 @@ export async function runReminders(now = new Date()) {
     await notifyTenant(s.tenantId, { type: "stock", title, href: "/panel/stok" });
     sent++;
   }
+  sent += await runLeadReminders(now);
   return { sent };
+}
+
+/** Satış hattında açık kalan aşama süresi (gün): bu kadar hareketsiz kalan talep hatırlatılır */
+export const LEAD_STALE_DAYS = 7;
+
+/**
+ * Satış hattı hatırlatmaları:
+ * - 48 saatlik rapor süresi geçen talepler: sorumluya (yoksa lead.write yetkililerine) e-postalı
+ *   bildirim, talep başına bir kez (overdueNotifiedAt).
+ * - Rapor gönderilmiş/teklif verilmiş ve 7 gündür aynı aşamada duran talepler: sorumluya
+ *   haftada en fazla bir bildirim.
+ */
+export async function runLeadReminders(now = new Date()) {
+  let sent = 0;
+  const overdue = await db().lead.findMany({
+    where: {
+      status: { in: [...AWAITING_REPORT] },
+      reportDueAt: { lt: now },
+      overdueNotifiedAt: null,
+    },
+    take: 500,
+  });
+  for (const l of overdue) {
+    const n = {
+      type: "lead",
+      title: `Uygunluk raporu gecikti: ${l.companyName}`,
+      body: "48 saatlik rapor süresi doldu. Talebe sorumlu atayın veya raporu tamamlayın.",
+      href: `/admin/talepler/${l.id}`,
+      email: true,
+    };
+    if (l.assigneeId) await notifyUsers([l.assigneeId], n);
+    else await notifyStaff("lead.write", n);
+    await db().lead.update({ where: { id: l.id }, data: { overdueNotifiedAt: now } });
+    sent++;
+  }
+
+  const stale = await db().lead.findMany({
+    where: {
+      status: { in: ["REPORT_SENT", "QUOTED"] },
+      assigneeId: { not: null },
+      stageChangedAt: { lt: new Date(+now - LEAD_STALE_DAYS * DAY) },
+    },
+    take: 500,
+  });
+  for (const l of stale) {
+    const title = `Talep ${LEAD_STALE_DAYS} gündür "${LEAD_STAGE_LABEL[l.status]}" aşamasında: ${l.companyName}`;
+    const dup = await db().notification.findFirst({
+      where: { userId: l.assigneeId!, title, createdAt: { gte: new Date(+now - 7 * DAY) } },
+    });
+    if (dup) continue;
+    await notifyUsers([l.assigneeId!], { type: "lead", title, href: `/admin/talepler/${l.id}` });
+    sent++;
+  }
+  return sent;
 }

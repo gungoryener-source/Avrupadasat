@@ -12,6 +12,7 @@ import { Prisma, type Quote } from "@avrupadasat/db";
 import { audit } from "./audit";
 import { issueToken } from "./auth";
 import { db } from "./db";
+import { moveLead } from "./leads";
 import { emit } from "./outbox";
 import { slugify } from "./slug";
 import { randomToken, sha256 } from "./tokens";
@@ -64,8 +65,7 @@ export async function createQuote(args: {
             createdById: args.actorUserId,
           },
         });
-        if (lead.status !== "WON")
-          await tx.lead.update({ where: { id: lead.id }, data: { status: "QUOTED" } });
+        if (lead.status !== "WON") await moveLead(tx, lead.id, "QUOTED", args.actorUserId);
         await audit(
           {
             actorUserId: args.actorUserId,
@@ -175,10 +175,8 @@ export async function acceptQuote(
         },
       });
       await tx.quote.update({ where: { id: q.id }, data: { tenantId: tenant.id } });
-      await tx.lead.update({
-        where: { id: lead.id },
-        data: { status: "WON", tenantId: tenant.id },
-      });
+      await tx.lead.update({ where: { id: lead.id }, data: { tenantId: tenant.id } });
+      await moveLead(tx, lead.id, "WON", null);
       await tx.contract.create({
         data: {
           tenantId: tenant.id,

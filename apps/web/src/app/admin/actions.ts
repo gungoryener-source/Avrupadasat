@@ -3,12 +3,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { issueToken } from "@/server/auth";
-import { setLeadStatus } from "@/server/leads";
+import { LEAD_STAGES, LOST_REASON_CODES } from "@avrupadasat/core/sales";
+import { assignLead, setLeadStatus } from "@/server/leads";
 import { createQuote, sendQuote } from "@/server/quotes";
 import { requireStaff } from "@/server/session";
 import { env } from "@/server/env";
 
-const leadStatus = z.enum(["NEW", "REPORT_IN_PROGRESS", "REPORT_SENT", "QUOTED", "WON", "LOST"]);
+const leadStatus = z.enum(LEAD_STAGES);
 
 export async function updateLeadAction(fd: FormData) {
   const s = await requireStaff("lead.write");
@@ -18,8 +19,32 @@ export async function updateLeadAction(fd: FormData) {
     .string()
     .max(4000)
     .parse(fd.get("notes") ?? "");
-  await setLeadStatus(id, status, s.userId, notes);
+  const reasonRaw = String(fd.get("lostReason") ?? "");
+  const lostReason = z.enum(LOST_REASON_CODES).safeParse(reasonRaw);
+  const r = await setLeadStatus(
+    id,
+    {
+      status,
+      notes,
+      lostReason: lostReason.success ? lostReason.data : null,
+      lostNote: String(fd.get("lostNote") ?? "").trim() || null,
+    },
+    s.userId,
+  );
   revalidatePath(`/admin/talepler/${id}`);
+  revalidatePath("/admin/talepler");
+  if (!r.ok) redirect(`/admin/talepler/${id}?hata=${encodeURIComponent(r.error)}`);
+  redirect(`/admin/talepler/${id}`);
+}
+
+export async function assignLeadAction(fd: FormData) {
+  const s = await requireStaff("lead.write");
+  const id = z.string().min(1).parse(fd.get("id"));
+  const assigneeId = String(fd.get("assigneeId") ?? "") || null;
+  const r = await assignLead(id, assigneeId, s.userId);
+  revalidatePath(`/admin/talepler/${id}`);
+  revalidatePath("/admin/talepler");
+  if (!r.ok) redirect(`/admin/talepler/${id}?hata=${encodeURIComponent(r.error)}`);
 }
 
 export async function createQuoteAction(fd: FormData) {

@@ -1,9 +1,17 @@
 import { leadSubmittedV1 } from "@avrupadasat/core/events";
+import {
+  isClosed,
+  LEAD_STAGE_LABEL,
+  reportDueAt,
+  validateTransition,
+  type LostReason,
+} from "@avrupadasat/core/sales";
 import type { LeadStatus, Prisma } from "@avrupadasat/db";
 import type { z } from "zod";
 import { audit } from "./audit";
 import { db } from "./db";
 import { emit } from "./outbox";
+import { notifyUsers } from "./notifications";
 import { hit } from "./rate-limit";
 import { sha256 } from "./tokens";
 
@@ -38,9 +46,14 @@ export async function submitLead(input: unknown, ip: string | null): Promise<Sub
   const email = p.email.toLowerCase();
   // Aynı e-posta ile aynı gün tekrar gönderim tek olay üretir
   const idem = `lead:${sha256(`${email}:${new Date().toISOString().slice(0, 10)}`)}`;
+  const now = new Date();
   const lead = await db().$transaction(async (tx) => {
     const created = await tx.lead.create({
       data: {
+        createdAt: now,
+        stageChangedAt: now,
+        reportDueAt: reportDueAt(now),
+        stageChanges: { create: { toStatus: "NEW", at: now } },
         companyName: p.companyName,
         email,
         phone: p.phone,
@@ -68,35 +81,106 @@ export async function submitLead(input: unknown, ip: string | null): Promise<Sub
   return { ok: true, leadId: lead.id };
 }
 
-export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
-  NEW: "Yeni",
-  REPORT_IN_PROGRESS: "Rapor hazırlanıyor",
-  REPORT_SENT: "Rapor gönderildi",
-  QUOTED: "Teklif verildi",
-  WON: "Kazanıldı",
-  LOST: "Kaybedildi",
+export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = LEAD_STAGE_LABEL;
+
+type Tx = Prisma.TransactionClient;
+
+/**
+ * Aşama değişimini tek yerden yazar: aşama zamanı, kapanış, geçmiş kaydı, audit.
+ * Aynı aşamaya "geçiş" kayıt üretmez. Teklif/onay akışları da bunu kullanır.
+ */
+export async function moveLead(
+  tx: Tx,
+  leadId: string,
+  to: LeadStatus,
+  actorUserId: string | null,
+  extra: { lostReason?: string | null; lostNote?: string | null } = {},
+): Promise<boolean> {
+  const cur = await tx.lead.findUniqueOrThrow({ where: { id: leadId }, select: { status: true } });
+  if (cur.status === to) return false;
+  const now = new Date();
+  await tx.lead.update({
+    where: { id: leadId },
+    data: {
+      status: to,
+      stageChangedAt: now,
+      closedAt: isClosed(to) ? now : null,
+      lostReason: to === "LOST" ? (extra.lostReason ?? null) : null,
+      lostNote: to === "LOST" ? (extra.lostNote?.slice(0, 1000) ?? null) : null,
+    },
+  });
+  await tx.leadStageChange.create({
+    data: { leadId, fromStatus: cur.status, toStatus: to, actorUserId, at: now },
+  });
+  await audit(
+    {
+      actorUserId: actorUserId ?? undefined,
+      action: "lead.status_changed",
+      entity: "Lead",
+      entityId: leadId,
+      meta: { from: cur.status, to, ...(to === "LOST" ? { reason: extra.lostReason } : {}) },
+    },
+    tx,
+  );
+  return true;
+}
+
+export type LeadUpdate = {
+  status: LeadStatus;
+  notes?: string;
+  lostReason?: LostReason | null;
+  lostNote?: string | null;
 };
 
 export async function setLeadStatus(
   leadId: string,
-  status: LeadStatus,
+  input: LeadUpdate,
   actorUserId: string,
-  notes?: string,
-) {
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const v = validateTransition(input.status, input.lostReason);
+  if (!v.ok) return v;
   await db().$transaction(async (tx) => {
-    const before = await tx.lead.update({
-      where: { id: leadId },
-      data: { status, ...(notes !== undefined ? { notes } : {}) },
+    await moveLead(tx, leadId, input.status, actorUserId, {
+      lostReason: input.lostReason,
+      lostNote: input.lostNote,
     });
+    if (input.notes !== undefined)
+      await tx.lead.update({ where: { id: leadId }, data: { notes: input.notes } });
+  });
+  return { ok: true };
+}
+
+/** Sorumlu atama: yalnız lead.write yetkili ekip kullanıcısına */
+export async function assignLead(
+  leadId: string,
+  assigneeId: string | null,
+  actorUserId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (assigneeId) {
+    const u = await db().user.findUnique({ where: { id: assigneeId } });
+    if (!u?.staffRole || u.disabledAt)
+      return { ok: false, error: "Sorumlu aktif bir ekip üyesi olmalı" };
+  }
+  await db().$transaction(async (tx) => {
+    await tx.lead.update({ where: { id: leadId }, data: { assigneeId } });
     await audit(
       {
         actorUserId,
-        action: "lead.status_changed",
+        action: "lead.assigned",
         entity: "Lead",
         entityId: leadId,
-        meta: { status: before.status },
+        meta: { assigneeId },
       },
       tx,
     );
   });
+  if (assigneeId && assigneeId !== actorUserId) {
+    const lead = await db().lead.findUnique({ where: { id: leadId } });
+    await notifyUsers([assigneeId], {
+      type: "lead",
+      title: `Size talep atandı: ${lead?.companyName ?? ""}`,
+      href: `/admin/talepler/${leadId}`,
+    });
+  }
+  return { ok: true };
 }

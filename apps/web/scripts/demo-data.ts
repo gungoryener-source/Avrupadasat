@@ -11,7 +11,7 @@ import { draftInvoice, encryptLegacyInvoices, issueInvoice } from "../src/server
 import { db } from "../src/server/db";
 import { saveEuParty } from "../src/server/eu-party";
 import { createQuote } from "../src/server/quotes";
-import { setLeadStatus, submitLead } from "../src/server/leads";
+import { assignLead, setLeadStatus, submitLead } from "../src/server/leads";
 import {
   connectChannel,
   processReturn,
@@ -437,9 +437,19 @@ async function main() {
     );
     if (r.ok) ids.push(r.leadId);
   }
-  if (ids[0]) await setLeadStatus(ids[0], "REPORT_SENT", admin.id, "Rapor gönderildi");
+  for (const id of ids) await assignLead(id, admin.id, admin.id);
+  if (ids[0]) {
+    await setLeadStatus(ids[0], { status: "CONTACTED" }, admin.id);
+    await setLeadStatus(ids[0], { status: "REPORT_SENT", notes: "Rapor gönderildi" }, admin.id);
+  }
+  if (ids[1])
+    await setLeadStatus(
+      ids[1],
+      { status: "LOST", lostReason: "NOT_READY", lostNote: "Demo: 2027'de tekrar görüşülecek" },
+      admin.id,
+    );
   if (ids[2]) {
-    await setLeadStatus(ids[2], "REPORT_SENT", admin.id);
+    await setLeadStatus(ids[2], { status: "REPORT_SENT" }, admin.id);
     await createQuote({
       leadId: ids[2],
       packageCode: "PAZARA_GIRIS",
