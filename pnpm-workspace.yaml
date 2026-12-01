@@ -16,3 +16,5 @@ overrides:
   "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
   # GHSA-mrhx-c7xc-m3w5 (@vercel/blob → @vercel/oidc → @vercel/cli-config üzerinden)
   "zod@>=4.0.0 <4.6.6": "^4.6.6"
+  # GHSA-ghv9-86vm-4v8m (Windows komut enjeksiyonu; Expo CLI → @expo/spawn-async üzerinden)
+  "cross-spawn@<7.1.0": "^7.1.2"
