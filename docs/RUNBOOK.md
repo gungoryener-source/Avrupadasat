@@ -23,10 +23,11 @@ Tam liste: `.env.example`. Üretimde eksik/zayıf `AUTH_SECRET`, `FIELD_ENCRYPTI
 
 Worker, `SITE_URL` ve `CRON_SECRET` tanımlıysa şunları çağırır:
 
-| İş                                      | Sıklık | Uç nokta                  |
-| --------------------------------------- | ------ | ------------------------- |
-| Pazaryeri sipariş senkronu              | 15 dk  | `POST /api/cron/sync`     |
-| Depo palet anlık görüntüsü (faturalama) | Günlük | `POST /api/cron/snapshot` |
+| İş                                                                                                                                                            | Sıklık                   | Uç nokta                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------ |
+| Pazaryeri sipariş senkronu + stok gönderimi + takip bildirimi yeniden denemesi + kanal iadeleri (Faz 8)                                                       | 15 dk (Vercel: günlük)   | `POST /api/cron/sync`          |
+| Hatırlatmalar: görev/vergi/belge/stok, rapor gecikmesi, hareketsiz talep, teklif süre dolumu, takip e-postaları, geciken tedarikçi siparişi (Faz 6, dropship) | Saatlik (Vercel: günlük) | `POST /api/cron/hatirlatmalar` |
+| Depo palet anlık görüntüsü (faturalama)                                                                                                                       | Günlük                   | `POST /api/cron/snapshot`      |
 
 | Olay kuyruğu (e-posta, bildirim) | Günlük (Vercel) | `GET/POST /api/cron/outbox` |
 | Karantinadaki belgeleri yeniden tara | İsteğe bağlı | `GET/POST /api/cron/tarama` |

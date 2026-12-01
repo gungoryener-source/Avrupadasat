@@ -173,3 +173,10 @@ Strateji: kuruluşu rakibe yakın fiyatla verip asıl geliri aylık operasyon ve
 - Kendi (Shopify'sız) Almanca mağaza istenirse: ödeme sağlayıcısı + hukuki metinlerle ayrı proje
 - Yayın sonrası: securityheaders.com, Tag Assistant, Meta Events Manager, bağımsız sızma testi
 - Hukuki metinler (avukat) ve KDV/DATEV eşlemesi (vergi danışmanı) doğrulaması
+
+## Denetim görevi Faz 6–8 ve dropshipping (01.12.2026) ✅
+
+Satış akışı (CRM hattı, uygunluk raporu, teklif revizyonu ve sözleşme kaydı, takip ve randevu),
+pazarlama sitesi (yasak ifade koruması, rehberler, A/B ölçümü, katalog feed'i), pazaryeri
+senkronu (stok, yeniden deneme, kanal iadeleri) ve dropshipping. Ayrıntı, kararlar, onay listeleri
+ve kalan riskler: `docs/FINAL-RAPOR-FAZ-6-8.md`.
