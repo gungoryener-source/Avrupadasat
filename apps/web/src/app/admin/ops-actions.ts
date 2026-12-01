@@ -8,7 +8,7 @@ import { audit } from "@/server/audit";
 import { db } from "@/server/db";
 import { missingDocs } from "@/server/documents";
 import { normalizeLotNo, parseExpiry } from "@avrupadasat/core/lots";
-import { assignReceiveLocations } from "@/server/receiving";
+import { assignReceiveLocations, markArrived } from "@/server/receiving";
 import { updateRegistrationStep } from "@/server/registration";
 import { requireStaff } from "@/server/session";
 import {
@@ -107,6 +107,16 @@ export async function advanceStageAction(fd: FormData) {
   }
   await advanceStage(input.tenantId, input.shipmentId, input.stage, input.note || null, s.userId);
   revalidatePath(`/admin/sevkiyatlar/${input.shipmentId}`);
+}
+
+/** Sevkiyat depoya ulaştı (mal kabul süresi bu andan ölçülür; ilk okutma da aynı işi yapar) */
+export async function arrivedAction(fd: FormData) {
+  const i = z
+    .object({ tenantId: z.string(), shipmentId: z.string() })
+    .parse(Object.fromEntries(fd));
+  await scoped("shipment.write", i.tenantId);
+  await markArrived(i.shipmentId, i.tenantId);
+  revalidatePath(`/admin/sevkiyatlar/${i.shipmentId}`);
 }
 
 export async function receiveAction(fd: FormData) {

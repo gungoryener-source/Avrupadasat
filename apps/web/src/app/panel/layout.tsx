@@ -56,6 +56,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         { href: "/panel/gorevler", label: t("nav.tasks"), icon: "checklist", badge: myTasks },
         { href: "/panel/destek", label: t("nav.support"), icon: "lifebuoy", badge: waitingTickets },
         { href: "/panel/abonelik", label: t("nav.billing"), icon: "card" },
+        { href: "/panel/raporlar", label: t("nav.reports"), icon: "chart" },
         { href: "/panel/ayarlar", label: t("nav.settings"), icon: "settings" },
       ],
     },

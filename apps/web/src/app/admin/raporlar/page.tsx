@@ -5,6 +5,11 @@ import { nowMs } from "@/server/clock";
 import { db } from "@/server/db";
 import { CHANNEL_LABEL } from "@/server/labels-ops";
 import { requireStaff } from "@/server/session";
+import { financeReport, staffSla } from "@/server/reports";
+import { MonthBars } from "@/components/report/Bars";
+import { SlaTable } from "@/components/report/SlaTable";
+import { AGING_BUCKETS, AGING_LABEL } from "@avrupadasat/core/reports";
+import { formatEur, packages } from "@avrupadasat/core/pricing";
 
 export const metadata = { title: "Raporlar" };
 
@@ -39,6 +44,11 @@ export default async function Reports() {
     db().lead.count({ where: { createdAt: { gte: since } } }),
   ]);
   const ts = (k: string) => tenants.find((t) => t.status === k)?._count ?? 0;
+  const [sla, fin] = await Promise.all([
+    staffSla(s.actor, 90),
+    can(r, "invoice.read") ? financeReport(s.actor) : Promise.resolve(null),
+  ]);
+  const eur = (c: number) => formatEur(c, { decimals: true });
   const links = [
     {
       href: "/admin/partnerler",
@@ -96,6 +106,112 @@ export default async function Reports() {
           </dl>
         </Card>
       </div>
+      <div style={{ marginTop: 16 }}>
+        <Card title="Servis düzeyi (son 90 gün, tüm müşteriler)">
+          <SlaTable sla={sla} />
+        </Card>
+      </div>
+      {fin && (
+        <>
+          <div
+            className="stats"
+            style={{ gridTemplateColumns: "repeat(3, minmax(0,1fr))", marginTop: 16 }}
+          >
+            <Stat
+              label="MRR (aylık sabit ücret)"
+              value={eur(fin.mrrCents)}
+              hint="kullanım bedelleri hariç"
+            />
+            <Stat
+              label="Açık alacak"
+              value={eur(fin.openCents)}
+              hint={`${AGING_BUCKETS.reduce((n, b) => n + fin.aging[b].count, 0)} fatura`}
+            />
+            <Stat
+              label="Vadesi geçen"
+              value={eur(fin.openCents - fin.aging.not_due.grossCents)}
+              hint="1 gün ve üzeri"
+            />
+          </div>
+          <div className="grid grid-2">
+            <Card title="Faturalanan (brüt) ve tahsil edilen, 12 ay">
+              <MonthBars
+                label="Aylık faturalanan ve tahsil edilen"
+                rows={fin.months.map((m) => ({
+                  key: m.period,
+                  value: m.grossCents,
+                  sub: m.paidCents,
+                }))}
+              />
+              <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>
+                Koyu: kesilen (iptaller düşülmüş); açık ton: aynı aydan tahsil edilen.
+              </p>
+            </Card>
+            <Card title="Açık alacak yaşlandırma">
+              <dl className="kv">
+                {AGING_BUCKETS.map((b) => (
+                  <div key={b} style={{ display: "contents" }}>
+                    <dt>{AGING_LABEL[b]}</dt>
+                    <dd>
+                      {eur(fin.aging[b].grossCents)}{" "}
+                      <span className="muted">({fin.aging[b].count})</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>
+                Paketler:{" "}
+                {Object.entries(fin.packages)
+                  .map(
+                    ([k, n]) =>
+                      `${k === "NONE" ? "paketsiz" : packages[k as keyof typeof packages].name} ${n}`,
+                  )
+                  .join(" · ")}
+              </p>
+            </Card>
+          </div>
+          <div style={{ marginTop: 16 }}>
+            <Card title="Müşteri başına gelir (12 ay, net)" pad={false}>
+              {fin.tenants.length === 0 ? (
+                <p className="muted" style={{ margin: 16 }}>
+                  Bu dönemde kesilmiş fatura yok.
+                </p>
+              ) : (
+                <table className="tbl tbl-stack">
+                  <thead>
+                    <tr>
+                      <th>Firma</th>
+                      <th className="num">Net gelir</th>
+                      <th className="num">İçindeki yansıtılan masraf</th>
+                      <th className="num">Hizmet geliri</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {fin.tenants.slice(0, 25).map((t) => (
+                      <tr key={t.tenantId}>
+                        <td>
+                          <Link href={`/admin/musteriler/${t.tenantId}?sekme=fatura`}>
+                            {t.name}
+                          </Link>
+                        </td>
+                        <td data-l="Net gelir" className="num">
+                          {eur(t.netCents)}
+                        </td>
+                        <td data-l="Yansıtılan masraf" className="num">
+                          {eur(t.disbCents)}
+                        </td>
+                        <td data-l="Hizmet geliri" className="num">
+                          <b>{eur(t.netCents - t.disbCents)}</b>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Card>
+          </div>
+        </>
+      )}
       {links.length > 0 && (
         <div style={{ marginTop: 16 }}>
           <Card title="Ayrıntılı raporlar">
