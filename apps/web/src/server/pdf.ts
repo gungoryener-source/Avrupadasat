@@ -20,7 +20,7 @@ export async function fonts(doc: PDFDocument) {
   };
 }
 
-function wrap(text: string, font: PDFFont, size: number, max: number): string[] {
+export function wrap(text: string, font: PDFFont, size: number, max: number): string[] {
   const out: string[] = [];
   let line = "";
   for (const word of text.split(/\s+/)) {

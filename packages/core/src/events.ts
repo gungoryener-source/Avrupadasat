@@ -96,6 +96,15 @@ export const quoteSentV1 = z.object({
   tokenEnc: z.string(),
 });
 
+/** Uygunluk raporu müşteriye gönderildi (Faz 6b). Ham bağlantı token'ı yalnız şifreli taşınır. */
+export const reportSentV1 = z.object({
+  reportId: z.string(),
+  companyName: z.string().max(200),
+  email: z.email(),
+  tokenEnc: z.string(),
+  validUntil: z.string(),
+});
+
 export const orderCreatedV1 = z.object({
   orderId: z.string(),
   channel: z.string(),
@@ -151,6 +160,7 @@ export const eventSchemas = {
   "notification.email.v1": notificationEmailV1,
   "user.invited.v1": userInvitedV1,
   "quote.sent.v1": quoteSentV1,
+  "report.sent.v1": reportSentV1,
   "quote.accepted.v1": quoteAcceptedV1,
   "registration.status_changed.v1": registrationStatusChangedV1,
   "shipment.status_changed.v1": shipmentStatusChangedV1,

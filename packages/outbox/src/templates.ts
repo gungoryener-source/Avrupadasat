@@ -74,6 +74,17 @@ export const templates = {
       button: { label: "Teklifi görüntüle", href: link },
       note: "Bu bağlantı size özeldir; lütfen başkalarıyla paylaşmayın.",
     }),
+  report: (company: string, link: string, validUntil: string) =>
+    layout("Avrupa Uygunluk Raporunuz hazır", {
+      title: "Uygunluk raporunuz hazır",
+      paragraphs: [
+        `Merhaba, ${company} için hazırladığımız Avrupa Uygunluk Raporu'nu aşağıdaki bağlantıdan inceleyebilir ve PDF olarak indirebilirsiniz.`,
+        "Raporda uyum kontrol listesi, tahmini gümrük ve ithalat KDV'si, şirket modeli, satış kanalı önerisi ve aylık maliyet tahmini yer alıyor.",
+        "Raporla ilgili sorularınız için bu e-postayı yanıtlayabilir veya rapor sayfasından görüşme talep edebilirsiniz.",
+      ],
+      button: { label: "Raporu görüntüle", href: link },
+      note: `Bağlantı ${validUntil} tarihine kadar geçerlidir ve size özeldir. Rapor ön bilgilendirmedir; hukuki veya vergisel danışmanlık değildir.`,
+    }),
   leadReceived: (company: string) =>
     layout("Talebiniz alındı", {
       title: "Uygunluk raporu talebiniz alındı",

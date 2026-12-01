@@ -28,6 +28,7 @@ export default async function LeadDetail({
     where: { id },
     include: {
       quotes: { orderBy: { createdAt: "desc" } },
+      reports: { orderBy: { version: "desc" } },
       stageChanges: { orderBy: { at: "asc" } },
     },
   });
@@ -203,6 +204,41 @@ export default async function LeadDetail({
             ))}
           </ol>
         </div>
+      </div>
+
+      <h2 style={{ marginTop: 28 }}>Uygunluk raporu</h2>
+      <div className="card">
+        {lead.reports.length === 0 ? (
+          <p className="muted" style={{ marginTop: 0 }}>
+            Henüz rapor yok. Talep formundaki yanıtlardan bir taslak hazırlanır.
+          </p>
+        ) : (
+          <ul style={{ marginTop: 0, paddingLeft: 18 }}>
+            {lead.reports.map((r) => (
+              <li key={r.id}>
+                Sürüm {r.version} ·{" "}
+                {r.status === "DRAFT"
+                  ? "Taslak"
+                  : `Gönderildi ${r.sentAt ? fmtDate(r.sentAt, true) : ""}${r.viewedAt ? " · müşteri açtı" : ""}`}{" "}
+                ·{" "}
+                <a
+                  href={`/admin/talepler/${lead.id}/rapor/pdf?surum=${r.version}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  PDF
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link href={`/admin/talepler/${lead.id}/rapor`}>
+          {lead.reports[0]?.status === "DRAFT"
+            ? "Taslağı düzenle →"
+            : lead.reports.length
+              ? "Raporu görüntüle →"
+              : "Raporu hazırla →"}
+        </Link>
       </div>
 
       <h2 style={{ marginTop: 28 }}>Teklifler</h2>

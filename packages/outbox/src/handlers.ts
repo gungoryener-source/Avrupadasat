@@ -85,6 +85,17 @@ const handlers: Partial<Record<EventType, Handler>> = {
       templates.quote(p.number, `${ports.appUrl}/teklif/${ports.decrypt(p.tokenEnc)}`),
     );
   },
+  "report.sent.v1": async (payload, _row, ports) => {
+    const p = eventSchemas["report.sent.v1"].parse(payload);
+    await ports.sendMail(
+      p.email,
+      templates.report(
+        p.companyName,
+        `${ports.appUrl}/rapor/${ports.decrypt(p.tokenEnc)}`,
+        new Date(p.validUntil).toLocaleDateString("tr-TR"),
+      ),
+    );
+  },
   "quote.accepted.v1": async (payload, _row, ports) => {
     const p = eventSchemas["quote.accepted.v1"].parse(payload);
     await toOps(ports, "Teklif onaylandı — onboarding başlat", [`Paket: ${p.packageCode}`]);

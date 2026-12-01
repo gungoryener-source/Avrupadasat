@@ -45,6 +45,29 @@ describe("outbox işleyici", () => {
     expect(sent[0]!.mail.html).not.toContain("<İpek>");
   });
 
+  it("uygunluk raporu: müşteriye çözülmüş rapor bağlantısı ve geçerlilik tarihi", async () => {
+    const { p, sent } = ports();
+    const r = await processRow(
+      row({
+        type: "report.sent.v1",
+        payload: {
+          reportId: "r1",
+          companyName: "Koza <İpek>",
+          email: "info@koza.com.tr",
+          tokenEnc: "tok",
+          validUntil: "2026-12-31T10:00:00.000Z",
+        },
+      }),
+      p,
+    );
+    expect(r).toEqual({ kind: "done" });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.mail.subject).toBe("Avrupa Uygunluk Raporunuz hazır");
+    expect(sent[0]!.mail.text).toContain("https://x.test/rapor/TOK");
+    expect(sent[0]!.mail.text).toContain("31.12.2026");
+    expect(sent[0]!.mail.html).toContain("Koza &lt;İpek&gt;");
+  });
+
   it("davet: çözülmüş bağlantıyla, düz metin ve HTML'de", async () => {
     const { p, sent } = ports();
     const r = await processRow(

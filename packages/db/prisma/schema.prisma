@@ -362,9 +362,38 @@ model Lead {
   tenant Tenant? @relation(fields: [tenantId], references: [id])
   quotes Quote[]
   stageChanges LeadStageChange[]
+  reports EligibilityReport[]
 
   @@index([status, createdAt])
   @@index([assigneeId, status])
+}
+
+enum ReportStatus {
+  DRAFT
+  SENT
+}
+
+/// Ücretsiz Avrupa Uygunluk Raporu (Faz 6b). Gönderilen sürüm kilitlenir; düzeltme yeni sürüm açar.
+model EligibilityReport {
+  id              String       @id @default(cuid())
+  leadId          String
+  version         Int          @default(1)
+  status          ReportStatus @default(DRAFT)
+  /// core/eligibility reportContent şeması
+  content         Json
+  createdById     String?
+  sentById        String?
+  sentAt          DateTime?
+  /// Müşteri bağlantısı: yalnız hash saklanır
+  publicTokenHash String?      @unique
+  tokenExpiresAt  DateTime?
+  viewedAt        DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([leadId, version])
 }
 
 /// Talep aşama geçmişi (huni raporu ve aşama süreleri için)

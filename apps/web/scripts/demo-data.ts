@@ -11,6 +11,7 @@ import { draftInvoice, encryptLegacyInvoices, issueInvoice } from "../src/server
 import { db } from "../src/server/db";
 import { saveEuParty } from "../src/server/eu-party";
 import { createQuote } from "../src/server/quotes";
+import { contentOf, ensureDraft, saveReport, sendReport } from "../src/server/eligibility";
 import { assignLead, setLeadStatus, submitLead } from "../src/server/leads";
 import {
   connectChannel,
@@ -385,6 +386,8 @@ async function main() {
     );
     if (r.ok) await processReturn(T, r.id, "SELLABLE", admin.id);
   }
+  // Fatura alıcı adresi demo firma profilinden gelir; kesimden önce doldurulmalı
+  await upgradeDemo();
   await draftInvoice(T, currentPeriod(), admin.id);
   const inv = await db().invoice.findFirstOrThrow({ where: { tenantId: T } });
   await issueInvoice(inv.id, admin.id);
@@ -440,7 +443,14 @@ async function main() {
   for (const id of ids) await assignLead(id, admin.id, admin.id);
   if (ids[0]) {
     await setLeadStatus(ids[0], { status: "CONTACTED" }, admin.id);
-    await setLeadStatus(ids[0], { status: "REPORT_SENT", notes: "Rapor gönderildi" }, admin.id);
+    // Uygunluk raporu: taslak → özet → gönderim (talep "Rapor gönderildi" olur)
+    const draft = await ensureDraft(ids[0], admin.id);
+    await saveReport(
+      draft.id,
+      { ...contentOf(draft), summary: "Demo: örnek rapor özeti. Gerçek müşteri verisi değildir." },
+      admin.id,
+    );
+    await sendReport(draft.id, admin.id);
   }
   if (ids[1])
     await setLeadStatus(

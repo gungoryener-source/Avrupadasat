@@ -13,7 +13,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/panel", "/admin", "/api", "/teklif", "/sifre", "/giris", "/lp"],
+        disallow: ["/panel", "/admin", "/api", "/teklif", "/rapor", "/sifre", "/giris", "/lp"],
       },
     ],
     sitemap: `${site}/sitemap.xml`,
