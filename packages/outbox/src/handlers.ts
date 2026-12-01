@@ -96,6 +96,20 @@ const handlers: Partial<Record<EventType, Handler>> = {
       ),
     );
   },
+  "contract.signed.v1": async (payload, _row, ports) => {
+    const p = eventSchemas["contract.signed.v1"].parse(payload);
+    await ports.sendMail(
+      p.email,
+      templates.contractSigned(
+        p.number,
+        p.companyName,
+        p.signerName,
+        new Date(p.signedAt).toLocaleString("tr-TR", { timeZone: "Europe/Berlin" }),
+        `Hizmet şartları ${p.termsVersion}, veri işleme sözleşmesi (AVV) ${p.avvVersion}`,
+        `${ports.appUrl}/teklif/${ports.decrypt(p.tokenEnc)}`,
+      ),
+    );
+  },
   "quote.accepted.v1": async (payload, _row, ports) => {
     const p = eventSchemas["quote.accepted.v1"].parse(payload);
     await toOps(ports, "Teklif onaylandı — onboarding başlat", [`Paket: ${p.packageCode}`]);

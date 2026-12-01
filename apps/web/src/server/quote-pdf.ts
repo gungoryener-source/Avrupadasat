@@ -1,9 +1,13 @@
+import { quoteScope } from "@avrupadasat/core/contract";
 import { packages } from "@avrupadasat/core/pricing";
-import type { Lead, Quote } from "@avrupadasat/db";
+import type { Contract, Lead, Quote } from "@avrupadasat/db";
+import { legalDoc } from "./legal-docs";
 import { quotePdf } from "./pdf";
 import { linesOf } from "./quotes";
 
-export async function renderQuotePdf(q: Quote & { lead: Lead | null }): Promise<Response> {
+export async function renderQuotePdf(
+  q: Quote & { lead: Lead | null; contract?: Contract | null },
+): Promise<Response> {
   const bytes = await quotePdf({
     number: q.number,
     companyName: q.lead?.companyName ?? "",
@@ -17,6 +21,11 @@ export async function renderQuotePdf(q: Quote & { lead: Lead | null }): Promise<
     priceListVersion: q.priceListVersion,
     acceptedAt: q.acceptedAt,
     acceptedByName: q.acceptedByName,
+    scope: quoteScope(q.packageCode, q.companyForm),
+    // Onaylanmış teklifte kabul edilen sürüm, değilse güncel sürüm
+    termsVersion: q.contract?.termsVersion ?? legalDoc("hizmet-sartlari").version,
+    avvVersion: q.contract?.avvVersion ?? legalDoc("avv").version,
+    revision: q.revision,
   });
   return new Response(Buffer.from(bytes), {
     headers: {

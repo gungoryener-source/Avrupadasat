@@ -68,6 +68,31 @@ describe("outbox işleyici", () => {
     expect(sent[0]!.mail.html).toContain("Koza &lt;İpek&gt;");
   });
 
+  it("sözleşme onay kopyası: sürümler ve onaylı teklif bağlantısı", async () => {
+    const { p, sent } = ports();
+    const r = await processRow(
+      row({
+        type: "contract.signed.v1",
+        payload: {
+          quoteId: "q",
+          number: "AS-2026-0001",
+          email: "a@b.co",
+          companyName: "Koza Ltd",
+          signerName: "Ayşe",
+          signedAt: "2026-12-01T10:00:00.000Z",
+          termsVersion: "2026-11-25-taslak",
+          avvVersion: "2026-12-01-taslak",
+          tokenEnc: "tok",
+        },
+      }),
+      p,
+    );
+    expect(r).toEqual({ kind: "done" });
+    expect(sent[0]!.mail.subject).toBe("Sözleşme onay kopyanız: AS-2026-0001");
+    expect(sent[0]!.mail.text).toContain("https://x.test/teklif/TOK");
+    expect(sent[0]!.mail.text).toContain("AVV) 2026-12-01-taslak");
+  });
+
   it("davet: çözülmüş bağlantıyla, düz metin ve HTML'de", async () => {
     const { p, sent } = ports();
     const r = await processRow(

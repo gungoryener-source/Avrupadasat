@@ -89,11 +89,30 @@ describe.skipIf(!process.env.DATABASE_URL)("talep → teklif → onay → müşt
     expect((await quoteByToken(token))?.id).toBe(q.id);
     expect(await quoteByToken("yanlis")).toBeNull();
 
-    expect(await acceptQuote(token, "x", "203.0.113.5")).toMatchObject({ ok: false });
-    const acc = await acceptQuote(token, "Ayşe Yılmaz", "203.0.113.5");
+    const input = (over: Partial<Parameters<typeof acceptQuote>[1]> = {}) => ({
+      signerName: "Ayşe Yılmaz",
+      signerTitle: "Genel Müdür",
+      legalName: "Ege Zeytin Ltd. Şti.",
+      address: "Alsancak Mah. 1. Sok. No 1, İzmir",
+      authorized: true,
+      terms: true,
+      ...over,
+    });
+    expect(await acceptQuote(token, input({ signerName: "x" }), "203.0.113.5")).toMatchObject({
+      ok: false,
+    });
+    expect(await acceptQuote(token, input({ authorized: false }), "203.0.113.5")).toEqual({
+      ok: false,
+      reason: "Temsil yetkisi beyanını onaylayın",
+    });
+    expect(await acceptQuote(token, input({ address: "kısa" }), "203.0.113.5")).toEqual({
+      ok: false,
+      reason: "Firmanın açık adresini yazın",
+    });
+    const acc = await acceptQuote(token, input(), "203.0.113.5");
     expect(acc.ok).toBe(true);
     if (!acc.ok) return;
-    expect(await acceptQuote(token, "Ayşe Yılmaz", "203.0.113.5")).toMatchObject({ ok: false });
+    expect(await acceptQuote(token, input(), "203.0.113.5")).toMatchObject({ ok: false });
 
     const tenant = await db().tenant.findUniqueOrThrow({
       where: { id: acc.tenantId },
@@ -115,8 +134,28 @@ describe.skipIf(!process.env.DATABASE_URL)("talep → teklif → onay → müşt
     expect(steps).not.toContain("WEEE");
     expect(tenant.contracts[0]).toMatchObject({
       signerName: "Ayşe Yılmaz",
+      signerTitle: "Genel Müdür",
       signerIp: "203.0.113.5",
+      legalName: "Ege Zeytin Ltd. Şti.",
+      termsVersion: expect.stringMatching(/^\d{4}-\d{2}-\d{2}/),
+      avvVersion: expect.stringMatching(/^\d{4}-\d{2}-\d{2}/),
+      termsHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+      avvHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+      authorityStatement: expect.stringContaining("yetkili"),
     });
+    expect(tenant).toMatchObject({
+      legalName: "Ege Zeytin Ltd. Şti.",
+      businessAddress: "Alsancak Mah. 1. Sok. No 1, İzmir",
+    });
+    // Abonelik dilimi onay günü açılır
+    const subs = await db().subscriptionPeriod.findMany({ where: { tenantId: tenant.id } });
+    expect(subs).toHaveLength(1);
+    expect(subs[0]).toMatchObject({ packageCode: "PAZARA_GIRIS", endsOn: null });
+    // Onay kopyası olayı: ham token yok
+    const signed = await db().outboxEvent.findFirstOrThrow({
+      where: { type: "contract.signed.v1", tenantId: tenant.id },
+    });
+    expect(JSON.stringify(signed.payload)).not.toContain(token);
     expect(await db().lead.findUniqueOrThrow({ where: { id: lead.leadId } })).toMatchObject({
       status: "WON",
       tenantId: tenant.id,

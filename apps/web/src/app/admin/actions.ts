@@ -5,7 +5,7 @@ import { z } from "zod";
 import { issueToken } from "@/server/auth";
 import { LEAD_STAGES, LOST_REASON_CODES } from "@avrupadasat/core/sales";
 import { assignLead, setLeadStatus } from "@/server/leads";
-import { createQuote, sendQuote } from "@/server/quotes";
+import { createQuote, markQuestionAnswered, sendQuote } from "@/server/quotes";
 import { requireStaff } from "@/server/session";
 import { env } from "@/server/env";
 
@@ -79,4 +79,12 @@ export async function resendInviteAction(fd: FormData) {
   await requireStaff("user.manage");
   await issueToken(z.string().parse(fd.get("userId")), "INVITE");
   revalidatePath(`/admin/musteriler/${String(fd.get("tenantId"))}`);
+}
+
+export async function markQuestionAction(fd: FormData) {
+  const s = await requireStaff("quote.write");
+  const id = z.string().min(1).parse(fd.get("id"));
+  const quoteId = z.string().min(1).parse(fd.get("quoteId"));
+  await markQuestionAnswered(id, s.userId);
+  revalidatePath(`/admin/teklifler/${quoteId}`);
 }

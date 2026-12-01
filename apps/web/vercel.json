@@ -18,6 +18,10 @@
       "schedule": "7 5 1 * *"
     },
     {
+      "path": "/api/cron/hatirlatmalar",
+      "schedule": "17 7 * * *"
+    },
+    {
       "path": "/api/cron/tahsilat",
       "schedule": "53 6 * * *"
     }

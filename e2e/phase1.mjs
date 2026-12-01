@@ -113,6 +113,8 @@ try {
   // Tarayıcı doğrulaması: zorunlu alanlar
   assert((await cp.getByText("Teşekkürler!").count()) === 0, "boş form onaylandı");
   await cp.getByLabel("Firma adına onaylayan (ad soyad)").fill("Elif Kaya");
+  await cp.getByLabel("Firma adresi").fill("Organize Sanayi Bölgesi 1. Cad. No 5, Bursa");
+  await cp.locator("input[name=authorized]").check();
   await cp.locator("input[name=terms]").check();
   await cp.getByRole("button", { name: "Teklifi onayla" }).click();
   await cp.getByText("Teşekkürler!").waitFor();

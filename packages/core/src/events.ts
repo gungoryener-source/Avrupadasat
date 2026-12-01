@@ -105,6 +105,19 @@ export const reportSentV1 = z.object({
   validUntil: z.string(),
 });
 
+/** Teklif çevrimiçi onaylandı → müşteriye sözleşme onay kopyası (Faz 6c) */
+export const contractSignedV1 = z.object({
+  quoteId: z.string(),
+  number: z.string(),
+  email: z.email(),
+  companyName: z.string().max(200),
+  signerName: z.string().max(120),
+  signedAt: z.string(),
+  termsVersion: z.string().max(40),
+  avvVersion: z.string().max(40),
+  tokenEnc: z.string(),
+});
+
 export const orderCreatedV1 = z.object({
   orderId: z.string(),
   channel: z.string(),
@@ -162,6 +175,7 @@ export const eventSchemas = {
   "quote.sent.v1": quoteSentV1,
   "report.sent.v1": reportSentV1,
   "quote.accepted.v1": quoteAcceptedV1,
+  "contract.signed.v1": contractSignedV1,
   "registration.status_changed.v1": registrationStatusChangedV1,
   "shipment.status_changed.v1": shipmentStatusChangedV1,
 } as const;

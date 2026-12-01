@@ -196,6 +196,56 @@ export const legal: ContentPage[] = [
     updated: U,
     reviewed: false,
   },
+  // TODO(verify): avukat — AVV metni (DSGVO Md. 28), TOM listesi ve alt işleyenler
+  {
+    slug: "avv",
+    title: "Veri İşleme Sözleşmesi (AVV)",
+    description: `${brand.name} veri işleme sözleşmesi (DSGVO Md. 28): müşterilerinizin alıcı verilerini sizin adınıza işlememizin kuralları${isDemo() ? " (taslak)" : ""}.`,
+    kicker: "Hukuki",
+    h1: "Veri işleme sözleşmesi (Auftragsverarbeitungsvertrag)",
+    intro: DRAFT,
+    sections: [
+      {
+        h2: "Konu ve süre",
+        paragraphs: [
+          `${or(c.name, "[Şirket unvanı]")} ("işleyen"), hizmet sözleşmesi kapsamında müşteri firmanın ("sorumlu") alıcılarına ait kişisel verileri yalnız sorumlunun talimatıyla ve hizmet süresince işler.`,
+        ],
+      },
+      {
+        h2: "Veri türleri ve ilgili kişiler",
+        paragraphs: [
+          "Alıcıların adı, teslimat adresi, e-posta ve telefon numarası, sipariş ve iade bilgileri. İlgili kişiler: sorumlunun son müşterileri.",
+        ],
+      },
+      {
+        h2: "Amaç",
+        paragraphs: [
+          "Siparişlerin toplanması, paketlenmesi ve gönderilmesi; iadelerin işlenmesi; pazaryeri ve kargo entegrasyonları.",
+        ],
+      },
+      {
+        h2: "Teknik ve organizasyonel önlemler",
+        paragraphs: [
+          "Veriler AB içinde barındırılır; adres ve fatura bilgileri veritabanında şifreli saklanır; erişim rol bazlıdır ve iki adımlı doğrulama zorunludur; erişimler denetim kaydına yazılır. [Ayrıntılı TOM listesi]",
+        ],
+      },
+      {
+        h2: "Alt işleyenler",
+        paragraphs: [
+          "Barındırma, e-posta gönderimi, kargo firmaları ve depo iş ortağı. Güncel liste talep üzerine verilir; yeni alt işleyen önceden bildirilir. [Liste]",
+        ],
+      },
+      {
+        h2: "Silme ve iade",
+        paragraphs: [
+          "Hizmet sona erdiğinde veriler, yasal saklama yükümlülükleri saklı kalmak kaydıyla silinir veya iade edilir.",
+        ],
+      },
+    ],
+    schema: "WebPage",
+    updated: "2026-12-01",
+    reviewed: false,
+  },
   {
     slug: "impressum",
     title: "Impressum",

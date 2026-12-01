@@ -4,6 +4,7 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { brand } from "@avrupadasat/core/brand.config";
 import { LINE_DE, servicePeriod } from "@avrupadasat/core/invoice";
+import type { QuoteScope } from "@avrupadasat/core/contract";
 import { formatEur, type QuoteLine } from "@avrupadasat/core/pricing";
 
 /** DejaVu Sans: Türkçe karakterleri (ş, ğ, ı, İ) destekler; serbest lisans */
@@ -47,6 +48,11 @@ export interface QuotePdfInput {
   priceListVersion: string;
   acceptedAt?: Date | null;
   acceptedByName?: string | null;
+  /** Faz 6c: dahil/hariç kalemler, kuruluş harç aralığı, sözleşme belge sürümleri */
+  scope?: QuoteScope;
+  termsVersion?: string;
+  avvVersion?: string;
+  revision?: number;
 }
 
 const RED = rgb(0.784, 0.063, 0.18);
@@ -143,7 +149,45 @@ export async function quotePdf(q: QuotePdfInput): Promise<Uint8Array> {
   }
 
   y -= 20;
+  let page2: PDFPage = page;
+  const ensure = (h: number) => {
+    if (y - h < 50) {
+      page2 = doc.addPage([595.28, 841.89]);
+      y = 790;
+    }
+  };
+  const block = (title: string, items: string[]) => {
+    ensure(30);
+    page2.drawText(title, { x: L, y, size: 9.5, font: bold, color: INK });
+    y -= 14;
+    for (const it of items)
+      for (const [i, r] of wrap(it, regular, 8.5, W - 12).entries()) {
+        ensure(12);
+        page2.drawText(i === 0 ? `• ${r}` : r, {
+          x: L + (i === 0 ? 0 : 9),
+          y,
+          size: 8.5,
+          font: regular,
+          color: INK,
+        });
+        y -= 11;
+      }
+    y -= 6;
+  };
+  if (q.scope) {
+    block("Teklife dahil", q.scope.included);
+    block("Teklife dahil değil", q.scope.excluded);
+    if (q.scope.formationFees)
+      block("Kuruluşta üçüncü taraf masrafları (tahmini, teklif tutarına dahil değil)", [
+        `${formatEur(q.scope.formationFees.minCents)} – ${formatEur(q.scope.formationFees.maxCents)} (noter, ticaret sicili; KDV hariç). ${q.scope.formationFees.capitalNote}.`,
+      ]);
+  }
   const notes = [
+    ...(q.termsVersion
+      ? [
+          `Sözleşme belgeleri: Hizmet şartları sürüm ${q.termsVersion}${q.avvVersion ? `, veri işleme sözleşmesi (AVV) sürüm ${q.avvVersion}` : ""}${q.revision && q.revision > 1 ? `. Bu teklif ${q.revision}. revizyondur; önceki sürümlerin yerine geçer` : ""}.`,
+        ]
+      : []),
     "Tutarlar KDV hariçtir.",
     "Noter, ticaret sicili ve devlet harçları ile şirket sermayesi fiyata dahil değildir; gerçekleşen tutar birebir yansıtılır.",
     "Depolama, mal kabul, paketleme, iade ve kargo bedelleri yayınlanan fiyat listesine göre kullanım kadar faturalanır. Kurulum ücreti yoktur; aylık hizmetler bir ay önceden bildirimle feshedilebilir.",
@@ -152,15 +196,17 @@ export async function quotePdf(q: QuotePdfInput): Promise<Uint8Array> {
   ];
   for (const n of notes) {
     for (const r of wrap(n, regular, 8, W)) {
-      page.drawText(r, { x: L, y, size: 8, font: regular, color: MUTE });
+      ensure(12);
+      page2.drawText(r, { x: L, y, size: 8, font: regular, color: MUTE });
       y -= 11;
     }
     y -= 3;
   }
 
   if (q.acceptedAt) {
+    ensure(60);
     y -= 14;
-    page.drawRectangle({
+    page2.drawRectangle({
       x: L,
       y: y - 30,
       width: W,
@@ -168,7 +214,7 @@ export async function quotePdf(q: QuotePdfInput): Promise<Uint8Array> {
       borderColor: rgb(0.075, 0.54, 0.29),
       borderWidth: 1,
     });
-    page.drawText(
+    page2.drawText(
       `Çevrimiçi onaylandı: ${q.acceptedAt.toLocaleString("tr-TR")} — ${q.acceptedByName ?? ""}`,
       {
         x: L + 10,

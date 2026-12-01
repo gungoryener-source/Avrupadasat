@@ -234,6 +234,8 @@ enum QuoteStatus {
   ACCEPTED
   REJECTED
   EXPIRED
+  /// Yerine revizyon gönderildi (Faz 6c)
+  SUPERSEDED
 }
 
 enum CompanyForm {
@@ -263,12 +265,37 @@ model Quote {
   acceptedIp       String?
   createdById      String?
   createdAt        DateTime    @default(now())
+  /// Revizyon sırası (1 = ilk teklif) ve önceki sürüm
+  revision         Int         @default(1)
+  revisionOfId     String?
+  /// Müşterinin reddi (teklif sayfasından)
+  rejectedAt       DateTime?
+  rejectReason     String?
+  rejectNote       String?
+  /// Talepten kopyalanan kaynak bilgisi (gclid/UTM) — dönüşüm ölçümü
+  attribution      Json        @default("{}")
 
-  lead     Lead?     @relation(fields: [leadId], references: [id])
-  tenant   Tenant?   @relation(fields: [tenantId], references: [id])
-  contract Contract?
+  lead      Lead?           @relation(fields: [leadId], references: [id])
+  tenant    Tenant?         @relation(fields: [tenantId], references: [id])
+  contract  Contract?
+  questions QuoteQuestion[]
 
   @@index([status, createdAt])
+  @@index([leadId, revision])
+}
+
+/// Müşterinin teklif sayfasından sorduğu soru (ekip e-postayla yanıtlar)
+model QuoteQuestion {
+  id         String    @id @default(cuid())
+  quoteId    String
+  body       String
+  askedAt    DateTime  @default(now())
+  answeredAt DateTime?
+  answeredBy String?
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId, askedAt])
 }
 
 /// Çevrimiçi teklif onayı = hizmet sözleşmesi kaydı
@@ -281,6 +308,14 @@ model Contract {
   signerEmail  String
   signerIp     String?
   signedAt     DateTime @default(now())
+  /// Faz 6c: onaylanan belgelerin sürüm ve metin özetleri (sha256), firma bilgileri, yetki beyanı
+  termsHash    String?
+  avvVersion   String?
+  avvHash      String?
+  legalName    String?
+  address      String?
+  signerTitle  String?
+  authorityStatement String?
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   quote  Quote  @relation(fields: [quoteId], references: [id])

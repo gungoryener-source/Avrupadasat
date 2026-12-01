@@ -5,6 +5,7 @@ import { rescanReturnPhotos } from "@/server/returns";
 import { rescanPending } from "@/server/documents";
 import { runOutbox } from "@/server/outbox";
 import { syncOrders } from "@/server/orders";
+import { expireQuotes } from "@/server/quotes";
 import { runReminders } from "@/server/reminders";
 import { safeEqual } from "@/server/tokens";
 
@@ -27,7 +28,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ job: st
       documents: await rescanPending(100),
       returnPhotos: await rescanReturnPhotos(100),
     });
-  if (job === "hatirlatmalar") return Response.json(await runReminders());
+  if (job === "hatirlatmalar")
+    return Response.json({ ...(await runReminders()), expiredQuotes: await expireQuotes() });
   if (job === "snapshot") return Response.json({ tenants: await snapshotStorage() });
   // Günlük: vadesi geçen faturalar için hatırlatma/ihtar + ileri tarihli paket değişiklikleri
   if (job === "tahsilat")

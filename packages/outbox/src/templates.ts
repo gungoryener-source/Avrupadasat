@@ -85,6 +85,24 @@ export const templates = {
       button: { label: "Raporu görüntüle", href: link },
       note: `Bağlantı ${validUntil} tarihine kadar geçerlidir ve size özeldir. Rapor ön bilgilendirmedir; hukuki veya vergisel danışmanlık değildir.`,
     }),
+  contractSigned: (
+    number: string,
+    company: string,
+    signer: string,
+    signedAt: string,
+    versions: string,
+    link: string,
+  ) =>
+    layout(`Sözleşme onay kopyanız: ${number}`, {
+      title: "Teklifiniz onaylandı",
+      paragraphs: [
+        `${company} adına ${signer} tarafından ${signedAt} tarihinde ${number} numaralı teklif çevrimiçi onaylandı.`,
+        `Kabul edilen belgeler: ${versions}. Onay zamanı ve IP adresi sözleşme kaydı olarak saklanır.`,
+        "Teklifin onaylı PDF'ini aşağıdaki bağlantıdan indirebilirsiniz. Müşteri paneli davetiniz ayrı bir e-postayla gelir.",
+      ],
+      button: { label: "Onaylı teklifi görüntüle", href: link },
+      note: "Bu onayı siz yapmadıysanız lütfen hemen bu e-postayı yanıtlayın.",
+    }),
   leadReceived: (company: string) =>
     layout("Talebiniz alındı", {
       title: "Uygunluk raporu talebiniz alındı",

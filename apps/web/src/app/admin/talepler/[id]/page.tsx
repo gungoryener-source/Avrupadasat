@@ -292,7 +292,11 @@ export default async function LeadDetail({
               style={{ width: 110 }}
             />
           </div>
-          <Submit>Teklif oluştur</Submit>
+          <Submit>
+            {lead.quotes.some((q) => q.status === "DRAFT" || q.status === "SENT")
+              ? "Revize teklif oluştur"
+              : "Teklif oluştur"}
+          </Submit>
         </form>
       )}
     </>
