@@ -1,4 +1,5 @@
 import { encryptLegacyInvoices, monthlyDraftRun, snapshotStorage } from "@/server/billing";
+import { importChannelReturns, retryTrackingPushes, runChannelStock } from "@/server/channel-sync";
 import { db } from "@/server/db";
 import { runDunning, syncSubscriptions } from "@/server/subscriptions";
 import { rescanReturnPhotos } from "@/server/returns";
@@ -49,7 +50,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ job: st
       encrypted: await encryptLegacyInvoices(),
     });
   if (job === "sync") {
-    const conns = await db().marketplaceConnection.findMany({ where: { status: "ACTIVE" } });
+    const now = new Date();
+    // Üstel bekleme: art arda hata veren bağlantı süresi dolana kadar atlanır
+    const conns = await db().marketplaceConnection.findMany({
+      where: { status: "ACTIVE", OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] },
+    });
     const results = [];
     // Bir bağlantının hatası diğerlerini durdurmaz
     for (const c of conns)
@@ -61,7 +66,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ job: st
           reason: (e as Error).message.slice(0, 200),
         }))),
       });
-    return Response.json({ results });
+    const returns = [];
+    for (const c of conns.filter((c) => c.channel === "AMAZON" || c.channel === "EBAY"))
+      returns.push({
+        tenantId: c.tenantId,
+        channel: c.channel,
+        ...(await importChannelReturns(c.tenantId, c.channel).catch((e: unknown) => ({
+          error: (e as Error).message.slice(0, 200),
+        }))),
+      });
+    return Response.json({
+      results,
+      stock: await runChannelStock(now),
+      tracking: await retryTrackingPushes(now),
+      returns,
+    });
   }
   return new Response("Bilinmeyen iş", { status: 404 });
 }

@@ -91,6 +91,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           perm: "shipment.read",
         },
         { href: "/admin/siparisler", label: "Siparişler", icon: "cart", perm: "order.read" },
+        { href: "/admin/kanallar", label: "Kanal senkronu", icon: "layers", perm: "order.read" },
         { href: "/admin/iadeler", label: "İadeler", icon: "return", perm: "order.read" },
         {
           href: "/admin/destek",

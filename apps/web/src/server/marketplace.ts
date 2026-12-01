@@ -11,6 +11,14 @@ export interface ExternalOrder {
   lines: { sku: string; quantity: number; priceCents: number; externalLineId?: string }[];
 }
 
+/** Kanalda açılan iade talebi (Amazon iade raporu, eBay Return API) — Faz 8 */
+export interface ExternalReturn {
+  externalReturnId: string;
+  externalOrderId: string;
+  requestedAt: Date;
+  lines: { sku: string; quantity: number; reason?: string }[];
+}
+
 export interface MarketplaceAdapter {
   channel: SalesChannel;
   fetchOrders(since: Date | null): Promise<ExternalOrder[]>;
@@ -21,6 +29,8 @@ export interface MarketplaceAdapter {
     lines?: { externalLineId: string | null; quantity: number }[],
   ): Promise<void>;
   pushStock(items: { sku: string; available: number }[]): Promise<void>;
+  /** İsteğe bağlı: kanal iadeleri (canlı adaptörlerde hesap bilgisi gelince bağlanır) */
+  fetchReturns?(since: Date | null): Promise<ExternalReturn[]>;
 }
 
 const NAMES = [
@@ -76,6 +86,10 @@ export function mockAdapter(
     },
     async pushStock(items) {
       log.push(`stock ${items.length}`);
+    },
+    // Demo: kanal iadesi üretilmez (yanıltıcı veri yok)
+    async fetchReturns() {
+      return [];
     },
   };
 }

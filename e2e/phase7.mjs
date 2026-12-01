@@ -113,7 +113,7 @@ try {
   await ap.getByLabel("Paket").selectOption("PAZARA_GIRIS");
   await ap.getByRole("button", { name: "Revize teklif oluştur" }).click();
   await ap.waitForURL(/\/admin\/teklifler\//);
-  await ap.getByText("Revizyon 2").waitFor();
+  await ap.getByText("Revizyon 2", { exact: true }).first().waitFor();
   await ap.getByRole("button", { name: "Müşteriye gönder" }).click();
   const link2 = (await ap.locator(".alert-info a").getAttribute("href")).replace(
     /^https?:\/\/[^/]+/,

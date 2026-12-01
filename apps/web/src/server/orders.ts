@@ -1,5 +1,6 @@
 import { decryptField, encryptField } from "@avrupadasat/db/crypto";
 import { z } from "zod";
+import { backoffMs } from "@avrupadasat/core/channel-sync";
 import { forTenant, Prisma, type ReturnCondition, type SalesChannel } from "@avrupadasat/db";
 import { amazonAdapter, SPAPI_EU_SANDBOX, type AmazonCredentials } from "./amazon";
 import { EBAY_SANDBOX_API, ebayAdapter, type EbayCredentials } from "./ebay";
@@ -71,7 +72,7 @@ export function liveAdapterFor(
   return liveAdapter(channel);
 }
 
-async function adapterFor(
+export async function adapterFor(
   tenantId: string,
   channel: SalesChannel,
   mode: string,
@@ -210,7 +211,12 @@ export async function syncOrders(
     const msg = (e as Error).message.slice(0, 300);
     await t.marketplaceConnection.update({
       where: { id: conn.id },
-      data: { lastError: msg, lastErrorAt: new Date() },
+      data: {
+        lastError: msg,
+        lastErrorAt: new Date(),
+        failCount: conn.failCount + 1,
+        nextAttemptAt: new Date(Date.now() + backoffMs(conn.failCount + 1)),
+      },
     });
     // Aynı hata için tekrar tekrar bildirim üretme: yalnız yeni hata mesajında
     if (conn.lastError !== msg)
@@ -235,7 +241,13 @@ export async function syncOrders(
   }
   await t.marketplaceConnection.update({
     where: { id: conn.id },
-    data: { lastSyncAt: new Date(), lastError: null, lastErrorAt: null },
+    data: {
+      lastSyncAt: new Date(),
+      lastError: null,
+      lastErrorAt: null,
+      failCount: 0,
+      nextAttemptAt: null,
+    },
   });
   return { ok: true, imported, held };
 }
@@ -511,7 +523,7 @@ export async function shipOrder(
     const a =
       adapter ??
       (conn ? await adapterFor(tenantId, o.channel, conn.mode, conn.credentialsEnc) : null);
-    // Takip bildirimi başarısız olursa kargo geri alınmaz; ekip görsün diye kaydedilir
+    // Takip bildirimi başarısız olursa kargo geri alınmaz; kaydedilir ve günlük işte yeniden denenir
     await a
       ?.pushTracking(
         o.externalId,
@@ -519,7 +531,21 @@ export async function shipOrder(
         trackingNo,
         o.lines.map((l) => ({ externalLineId: l.externalLineId, quantity: l.quantity })),
       )
+      .then(() =>
+        db().order.update({
+          where: { id: o.id },
+          data: { trackingPushedAt: new Date(), trackingPushError: null },
+        }),
+      )
       .catch(async (e: unknown) => {
+        await db().order.update({
+          where: { id: o.id },
+          data: {
+            trackingPushError: (e as Error).message.slice(0, 300),
+            trackingPushAttempts: 1,
+            trackingNextAttemptAt: new Date(Date.now() + backoffMs(1)),
+          },
+        });
         await audit({
           actorUserId,
           tenantId,

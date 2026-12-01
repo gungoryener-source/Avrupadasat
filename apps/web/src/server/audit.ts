@@ -14,6 +14,7 @@ export type AuditAction =
   | "lead.assigned"
   | "quote.created"
   | "quote.sent"
+  | "marketplace.settings_changed"
   | "appointment.requested"
   | "appointment.status_changed"
   | "quote.rejected"

@@ -582,10 +582,13 @@ model StockItem {
   /// Ürün kategorisi (core/categories; parti/SKT zorunluluğu buna göre)
   category          String?
   updatedAt         DateTime  @updatedAt
+  /// Faz 8: kanala bildirilen miktarı etkileyen son değişiklik (veritabanı tetikleyicisi yazar)
+  stockChangedAt    DateTime  @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, sku])
+  @@index([tenantId, stockChangedAt])
 }
 
 /// Transactional outbox: olaylar aynı işlemde yazılır, worker işler
@@ -868,6 +871,17 @@ model MarketplaceConnection {
   lastError       String?
   lastErrorAt     DateTime?
   createdAt       DateTime     @default(now())
+  /// Faz 8: art arda hata sayısı ve sonraki deneme (üstel bekleme)
+  failCount       Int          @default(0)
+  nextAttemptAt   DateTime?
+  /// Stok senkronu: açık mı, güvenlik tamponu (adet), son gönderim, son tam gönderim, hata
+  stockSyncEnabled    Boolean   @default(true)
+  stockBufferUnits    Int       @default(0)
+  lastStockPushAt     DateTime?
+  lastFullStockPushAt DateTime?
+  stockPushError      String?
+  /// Kanal iadelerinin son içe aktarımı
+  lastReturnsSyncAt   DateTime?
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -914,6 +928,11 @@ model Order {
   /// Tüm kalemler iade alınıp işlendiğinde
   returnedAt        DateTime?
   createdAt         DateTime     @default(now())
+  /// Faz 8: takip numarasının kanala bildirimi (başarısızsa yeniden denenir)
+  trackingPushedAt      DateTime?
+  trackingPushError     String?
+  trackingPushAttempts  Int       @default(0)
+  trackingNextAttemptAt DateTime?
 
   tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   lines          OrderLine[]
@@ -993,11 +1012,15 @@ model ReturnRequest {
   comment    String?
   createdAt  DateTime  @default(now())
   receivedAt DateTime?
+  /// Faz 8: kanaldan (Amazon/eBay) içe aktarılan iade; yoksa /retoure
+  source           String   @default("RETOURE")
+  externalReturnId String?
 
   order  Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
   items  ReturnItem[]
   photos ReturnPhoto[]
 
+  @@unique([tenantId, source, externalReturnId])
   @@index([tenantId, createdAt])
 }
 
