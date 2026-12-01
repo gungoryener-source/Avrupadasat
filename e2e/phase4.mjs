@@ -295,6 +295,20 @@ try {
   assert((await ap.locator("li", { hasText: "(onaylandı)" }).count()) === 0, "fesih geri alınmadı");
   s.ok();
 
+  s = step("Raporlar: ekipte servis düzeyi ve finans; müşteride maliyet dökümü ve CSV");
+  await ap.goto(`${BASE}/admin/raporlar`);
+  await ap.getByText("Servis düzeyi (son 90 gün, tüm müşteriler)").waitFor();
+  await ap.getByText("MRR (aylık sabit ücret)").waitFor();
+  await ap.getByText("Açık alacak yaşlandırma").waitFor();
+  await ap.screenshot({ path: `${SHOTS}/40-admin-reports.png`, fullPage: true });
+  await op.goto(`${BASE}/panel/raporlar`);
+  await op.getByText(/Aylık maliyet \(12 ay toplam/).waitFor();
+  await op.getByText("Depo hizmet düzeyi (son 90 gün, sizin kayıtlarınız)").waitFor();
+  await op.screenshot({ path: `${SHOTS}/41-panel-reports.png`, fullPage: true });
+  const rc = await op.request.get(`${BASE}/panel/raporlar/csv`);
+  assert(rc.ok() && (await rc.text()).includes("toplam_net_eur"), "maliyet CSV");
+  s.ok();
+
   s = step("Skor kartı ekipte görünüyor, partnere kapalı; cron gizli anahtarsız 401");
   await ap.goto(`${BASE}/admin/partnerler`);
   await ap.getByText("Depo Partner").waitFor();

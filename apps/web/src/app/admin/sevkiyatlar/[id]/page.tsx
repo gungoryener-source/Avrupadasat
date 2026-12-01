@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { fmtDate } from "@/components/AppShell";
 import { notFound, redirect } from "next/navigation";
 import { shipmentStages } from "@avrupadasat/core/events";
 import { can, canAccessTenant } from "@avrupadasat/core/roles";
@@ -8,7 +9,12 @@ import { db } from "@/server/db";
 import { STAGE_LABEL } from "@/server/labels";
 import { requireStaff } from "@/server/session";
 import { KNOWN_CARRIERS } from "@/server/tracking";
-import { advanceStageAction, receiveAction, transportAction } from "../../ops-actions";
+import {
+  advanceStageAction,
+  arrivedAction,
+  receiveAction,
+  transportAction,
+} from "../../ops-actions";
 import { DOC_KIND_LABEL, missingDocs } from "@/server/documents";
 import { lotRequired } from "@avrupadasat/core/lots";
 import { formatCents } from "@avrupadasat/core/product";
@@ -53,11 +59,20 @@ export default async function AdminShipment({
         {sh.tenant.name} · {sh.reference}
       </h1>
       {write && !sh.receivedAt && sh.lines.length > 0 && (
-        <p>
+        <div className="row-actions" style={{ margin: "0 0 14px" }}>
           <Link className="btn" href={`/admin/sevkiyatlar/${sh.id}/kabul`}>
             Okutarak mal kabul
           </Link>
-        </p>
+          {sh.arrivedAt ? (
+            <span className="muted">Depoya varış: {fmtDate(sh.arrivedAt, true)}</span>
+          ) : (
+            <form action={arrivedAction}>
+              <input type="hidden" name="tenantId" value={sh.tenantId} />
+              <input type="hidden" name="shipmentId" value={sh.id} />
+              <button className="btn btn-o">Depoya ulaştı</button>
+            </form>
+          )}
+        </div>
       )}
       {sonuc === "tasima" && (
         <p className="alert-ok" role="status">

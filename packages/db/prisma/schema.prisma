@@ -389,6 +389,8 @@ model Shipment {
   /// Nakliye maliyeti (euro cent)
   freightCostCents Int?
   expectedAt       DateTime?
+  /// Depoya fiziksel varış (ilk okutma veya ekibin "Depoya ulaştı" kaydı); mal kabul süresi buradan ölçülür
+  arrivedAt        DateTime?
   receivedAt       DateTime?
   notes            String?
   createdAt        DateTime      @default(now())

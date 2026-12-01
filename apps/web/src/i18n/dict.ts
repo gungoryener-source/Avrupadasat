@@ -54,6 +54,7 @@ const tr = {
   "nav.tasks": "Görevlerim",
   "nav.support": "Destek Merkezi",
   "nav.billing": "Abonelik ve Ödemeler",
+  "nav.reports": "Maliyet raporu",
   "nav.settings": "Ayarlar",
   // Selamlama
   "greet.morning": "Günaydın",
@@ -266,6 +267,7 @@ const de: Dict = {
   "nav.tasks": "Meine Aufgaben",
   "nav.support": "Support-Center",
   "nav.billing": "Abo & Zahlungen",
+  "nav.reports": "Kostenbericht",
   "nav.settings": "Einstellungen",
   "greet.morning": "Guten Morgen",
   "greet.day": "Guten Tag",
@@ -473,6 +475,7 @@ const en: Dict = {
   "nav.tasks": "My tasks",
   "nav.support": "Support centre",
   "nav.billing": "Plan & payments",
+  "nav.reports": "Cost report",
   "nav.settings": "Settings",
   "greet.morning": "Good morning",
   "greet.day": "Good afternoon",

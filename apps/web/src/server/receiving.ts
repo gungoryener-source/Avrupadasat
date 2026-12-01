@@ -141,6 +141,7 @@ export async function scanReceive(
   if (!sh) return { ok: false, error: "Yetki yok", kind: "denied" };
   if (sh.receivedAt)
     return { ok: false, error: "Bu sevkiyatın mal kabulü tamamlandı", kind: "closed" };
+  await markArrived(sh.id, sh.tenantId);
   if (!Number.isInteger(qty) || qty < 1 || qty > 1000)
     return { ok: false, error: "Adet 1–1000 arası olmalı", kind: "unknown" };
   const code = normalizeScan(raw).slice(0, 64);
@@ -204,6 +205,7 @@ export async function setLineCount(
   const sh = await shipmentFor(actor, shipmentId);
   if (!sh) return { ok: false, error: "Yetki yok" };
   if (sh.receivedAt) return { ok: false, error: "Mal kabul tamamlandı" };
+  await markArrived(sh.id, sh.tenantId);
   if (
     ![counted, damaged].every((n) => Number.isInteger(n) && n >= 0 && n <= 100000) ||
     damaged > counted
@@ -214,6 +216,14 @@ export async function setLineCount(
     data: { countedQty: counted, countedDamaged: damaged },
   });
   return r.count ? { ok: true } : { ok: false, error: "Satır bulunamadı" };
+}
+
+/** İlk okutma/sayım anı depoya varış sayılır (mal kabul süresi ölçümü); zaten varsa değişmez */
+export async function markArrived(shipmentId: string, tenantId: string, at = new Date()) {
+  await db().shipment.updateMany({
+    where: { id: shipmentId, tenantId, arrivedAt: null },
+    data: { arrivedAt: at },
+  });
 }
 
 /** Satırın parti no ve SKT'si (mal kabulde depo girer veya ASN'deki değeri düzeltir) */
