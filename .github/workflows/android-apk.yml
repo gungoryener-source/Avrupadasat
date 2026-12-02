@@ -36,7 +36,7 @@ jobs:
       - name: Tip denetimi ve testler
         working-directory: apps/mobile
         run: pnpm typecheck && pnpm test
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
