@@ -103,6 +103,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           perm: "vendor.manage",
           badge: pendingCatalog,
         },
+        { href: "/admin/shop", label: "Shop (B2C)", icon: "cart", perm: "vendor.manage" },
         {
           href: "/admin/tedarikciler",
           label: "Dropship tedarikçileri",

@@ -39,6 +39,7 @@ export default async function TenantsPage({
   const where: Prisma.TenantWhereInput = {
     // Tedarikçi depo hesapları tedarikçi sayfasından açılır
     vendorId: null,
+    systemRole: null,
     ...(isExternal(s.actor.role) ? { id: { in: [...(s.actor.partnerTenantIds ?? [])] } } : {}),
     ...(q.durum && q.durum in TENANT_STATUS ? { status: q.durum as TenantStatus } : {}),
     ...(q.paket === "yok"

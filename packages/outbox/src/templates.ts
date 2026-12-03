@@ -1,5 +1,7 @@
 /** Türkçe e-posta şablonları: her e-posta düz metin + HTML. Kullanıcı verisi HTML'e kaçışlanarak girer. */
 import { brand } from "@avrupadasat/core/brand.config";
+import { company } from "@avrupadasat/core/company.config";
+import { musterWiderrufsformular, seller, widerrufsbelehrung } from "@avrupadasat/core/shop-legal";
 
 export interface Mail {
   subject: string;
@@ -48,7 +50,58 @@ ${b.note ? `<p style="font-size:13px;color:#5b6478;margin:12px 0">${esc(b.note)}
   return { subject, text, html };
 }
 
+/** Almanca alıcı e-postaları (/shop): Türkçe kurumsal alt bilgi yerine satıcı bilgileri */
+function layoutDe(subject: string, b: Block & { appendix?: { h: string; p: string[] }[] }): Mail {
+  const s = seller(company());
+  const appendix = b.appendix ?? [];
+  const text = [
+    b.title,
+    "",
+    ...b.paragraphs,
+    ...(b.button ? ["", `${b.button.label}: ${b.button.href}`] : []),
+    ...(b.note ? ["", b.note] : []),
+    ...appendix.flatMap((a) => ["", a.h.toUpperCase(), ...a.p]),
+    "",
+    "—",
+    `${s.name} · ${s.address} · ${s.email}`,
+  ].join("\n");
+  const ps = (arr: string[]) =>
+    arr.map((p) => `<p style="margin:0 0 10px;line-height:1.5">${esc(p)}</p>`).join("");
+  const html = `<!doctype html><html lang="de"><body style="margin:0;background:#f5f7fb;font-family:Segoe UI,Roboto,Arial,sans-serif;color:#0b1324">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border:1px solid #e5e8ef;border-radius:14px">
+<tr><td style="padding:22px 26px"><b style="font-size:17px">${esc(brand.name)} Shop</b>
+<h1 style="font-size:20px;margin:16px 0 12px">${esc(b.title)}</h1>${ps(b.paragraphs)}
+${b.button ? `<p style="margin:18px 0"><a href="${esc(b.button.href)}" style="background:#c8102e;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:600">${esc(b.button.label)}</a></p>` : ""}
+${b.note ? `<p style="color:#5b6478;font-size:13px">${esc(b.note)}</p>` : ""}
+${appendix.map((a) => `<h2 style="font-size:15px;margin:20px 0 8px">${esc(a.h)}</h2>${ps(a.p)}`).join("")}
+<p style="color:#5b6478;font-size:12px;border-top:1px solid #e5e8ef;padding-top:12px">${esc(s.name)} · ${esc(s.address)} · ${esc(s.email)}</p>
+</td></tr></table></td></tr></table></body></html>`;
+  return { subject, text, html };
+}
+
 export const templates = {
+  shopConfirmed: (number: string, link: string, appUrl: string) =>
+    layoutDe(`Bestellbestätigung ${number}`, {
+      title: "Vielen Dank für Ihre Bestellung",
+      paragraphs: [
+        `Ihre Zahlung ist eingegangen und Ihre Bestellung ${number} wird bearbeitet. Über den folgenden Link sehen Sie die Bestelldetails, den Lieferstatus und Ihre Rechnung.`,
+        `AGB: ${appUrl}/shop/agb · Rücksendung: ${appUrl}/retoure`,
+      ],
+      button: { label: "Bestellung ansehen", href: link },
+      note: "Bitte bewahren Sie diese E-Mail auf. Sie enthält die Widerrufsbelehrung und das Muster-Widerrufsformular.",
+      appendix: [
+        ...widerrufsbelehrung(company()).map((x) => ({ h: x.h, p: x.p })),
+        { h: "Muster-Widerrufsformular", p: musterWiderrufsformular(company()) },
+      ],
+    }),
+  shopShipped: (number: string, carrier: string, trackingNo: string, link: string) =>
+    layoutDe(`Ihre Bestellung ${number} ist unterwegs`, {
+      title: "Ihre Bestellung wurde versandt",
+      paragraphs: [`Versanddienstleister: ${carrier}`, `Sendungsnummer: ${trackingNo}`],
+      button: { label: "Bestellung ansehen", href: link },
+    }),
+
   invite: (link: string) =>
     layout("Müşteri panelinize davet edildiniz", {
       title: "Panelinize hoş geldiniz",

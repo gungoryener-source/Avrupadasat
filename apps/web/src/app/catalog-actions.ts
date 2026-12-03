@@ -22,6 +22,7 @@ import { describeFieldErrors, productFromForm } from "@/server/catalog-form";
 import { parseCsv } from "@/server/csv";
 import { shipDropshipForVendor } from "@/server/dropship";
 import { currentSession, requireStaff, requireVendor } from "@/server/session";
+import { setShopEnabled } from "@/server/shop";
 import { setVendorStatus, updateVendorProfile } from "@/server/vendors";
 
 async function actor(): Promise<CatalogActor & { base: string }> {
@@ -176,6 +177,13 @@ export async function saveCatalogContentAction(fd: FormData) {
   redirect(
     back("/admin/katalog", id, r.ok ? { ok: "Almanca içerik kaydedildi." } : { hata: r.error }),
   );
+}
+
+export async function setShopEnabledAction(fd: FormData) {
+  const s = await requireStaff("vendor.manage");
+  const id = String(fd.get("productId") ?? "");
+  const r = await setShopEnabled(id, fd.get("on") === "1", s.actor.userId);
+  redirect(`/admin/shop?${r.ok ? "ok=Kaydedildi." : `hata=${encodeURIComponent(r.error)}`}`);
 }
 
 /* ——— Yalnız tedarikçi ——— */

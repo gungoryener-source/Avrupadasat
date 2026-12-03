@@ -280,6 +280,17 @@ async function shipDropshipAs(
     return { po, order };
   });
   if (!done) return { ok: false, error: "Sipariş bulunamadı veya zaten gönderildi" };
+  // D4: mağaza (/shop) siparişi tamamen kargolandıysa alıcıya bildirim
+  if (done.order.channel === "WEBSHOP") {
+    const fresh = await db().order.findUnique({
+      where: { id: done.order.id },
+      select: { status: true },
+    });
+    if (fresh?.status === "SHIPPED") {
+      const { onShopFulfilmentShipped } = await import("./shop");
+      await onShopFulfilmentShipped(done.order.id, c, tn);
+    }
+  }
   const { po, order } = done;
   if (order.channel !== "MANUAL" && order.channel !== "WEBSHOP") {
     const poSkus = new Set((po.lines as { sku: string }[]).map((l) => l.sku));

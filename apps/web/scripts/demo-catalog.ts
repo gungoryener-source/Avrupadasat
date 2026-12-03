@@ -148,6 +148,30 @@ export async function seedCatalogDemo(cred: { password: string; secret: string }
     await submitProduct(actor, r.id);
     await reviewProduct(r.id, "APPROVE", null, admin.id);
   }
+  // Demo mağaza (/shop): Almanca içerik ve AB sorumlu kişi tamam olan iki ürün mağazada
+  const DE: Record<string, [string, string, string]> = {
+    "El dokuma kilim 120x180": [
+      "Handgewebter Kelim 120 x 180 cm (Demo)",
+      "Handgewebter Kelim aus Wolle mit Naturfarben, 120 x 180 cm. Jedes Stück ist ein Unikat; leichte Abweichungen sind möglich.",
+      "Handgewebt aus Wolle\nNaturfarben\n120 x 180 cm",
+    ],
+    "Pamuklu peştemal": [
+      "Hamamtuch aus Baumwolle (Demo)",
+      "Leichtes Hamamtuch aus 100 % Baumwolle, 90 x 180 cm – für Strand, Sauna und Bad.",
+      "100 % Baumwolle\n90 x 180 cm\nSchnell trocknend",
+    ],
+  };
+  for (const [title, [titleDe, descriptionDe, bulletsDe]] of Object.entries(DE))
+    await db().catalogProduct.updateMany({
+      where: { vendorId: v.id, title },
+      data: {
+        titleDe,
+        descriptionDe,
+        bulletsDe,
+        gpsrResponsible: "Demo Import GmbH, Musterstraße 1, 10115 Berlin",
+        shopEnabled: true,
+      },
+    });
   // Almanya deposu: kilimden 8 adet depoda (demo; mal kabul akışı yerine doğrudan sayım)
   const wh = await ensureVendorWarehouse(v.id, admin.id);
   await db().stockItem.updateMany({

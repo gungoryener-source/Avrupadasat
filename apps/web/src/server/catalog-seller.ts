@@ -126,7 +126,7 @@ export async function catalogProductForSeller(tenantId: string, productId: strin
  * olup içerik değişikliği nedeniyle yeniden incelemede) ise tedarikçi stoğu; değilse 0.
  * Satıcının kanalındaki içerik kendi onayladığı kopyadır; katalogdaki düzenleme onu değiştirmez.
  */
-function sellable(v: {
+export function sellable(v: {
   stock: number;
   stockDe: number;
   active: boolean;
@@ -184,7 +184,7 @@ export type AddResult = { ok: true; added: number; skipped: number } | { ok: fal
  */
 export async function addToStore(
   tenantId: string,
-  actorUserId: string,
+  actorUserId: string | null,
   variantIds: string[],
   rule: PriceRule = DEFAULT_PRICE_RULE,
 ): Promise<AddResult> {

@@ -154,6 +154,21 @@ export const dropshipCreatedV1 = z.object({
   tokenEnc: z.string(),
 });
 
+/** D4: /shop sipariş onayı (alıcıya, Almanca; Widerrufsbelehrung e-postada) */
+export const shopOrderConfirmedV1 = z.object({
+  email: z.email(),
+  number: z.string().max(40),
+  tokenEnc: z.string(),
+});
+
+export const shopOrderShippedV1 = z.object({
+  email: z.email(),
+  number: z.string().max(40),
+  carrier: z.string().max(40),
+  trackingNo: z.string().max(40),
+  tokenEnc: z.string(),
+});
+
 export const orderCreatedV1 = z.object({
   orderId: z.string(),
   channel: z.string(),
@@ -215,6 +230,8 @@ export const eventSchemas = {
   "followup.due.v1": followUpDueV1,
   "appointment.requested.v1": appointmentRequestedV1,
   "dropship.created.v1": dropshipCreatedV1,
+  "shop.order_confirmed.v1": shopOrderConfirmedV1,
+  "shop.order_shipped.v1": shopOrderShippedV1,
   "registration.status_changed.v1": registrationStatusChangedV1,
   "shipment.status_changed.v1": shipmentStatusChangedV1,
 } as const;

@@ -231,3 +231,13 @@ export const dropshipShippingEstimate = {
   /** Almanya deposundan (DE yurt içi paket + depo toplama/paketleme) */
   DE: { minCents: 450, maxCents: 650, minDays: 1, maxDays: 3, extraPerKgCents: 50 },
 } as const;
+
+/**
+ * D4 — /shop (B2C) gönderim ücreti, KDV dahil (Almanya içi). TODO(verify): işletme kararı
+ * (sabit ücret ve ücretsiz kargo eşiği) — yayından önce onaylanacak.
+ */
+export const shopShipping = {
+  flatCents: 490,
+  freeFromCents: 4_900,
+  countries: ["DE"] as const,
+} as const;

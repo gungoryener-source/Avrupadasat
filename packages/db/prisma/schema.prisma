@@ -130,6 +130,8 @@ model Tenant {
   /// kuruluş ve vergi işleri bu hesaplara uygulanmaz)
   vendorId         String?      @unique
   vendor           Vendor?      @relation("VendorWarehouse", fields: [vendorId], references: [id], onDelete: SetNull)
+  /// D4: platformun kendi hesabı ("SHOP": /shop mağazasının satış hesabı); müşteri firması değildir
+  systemRole       String?      @unique
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
@@ -1574,4 +1576,38 @@ model Notification {
   createdAt DateTime  @default(now())
 
   @@index([userId, readAt, createdAt])
+}
+
+enum ShopOrderStatus {
+  PENDING_PAYMENT
+  PAID
+  SHIPPED
+  CANCELED
+}
+
+/// D4: /shop (B2C) siparişi. Alıcı bilgileri, kalemler ve tutarlar şifreli (dataEnc);
+/// karşılama, mağaza hesabındaki sipariş (orderId) üzerinden dropship/depo akışıyla yapılır.
+model ShopOrder {
+  id              String          @id @default(cuid())
+  number          String          @unique
+  /// Sipariş sayfası bağlantısı (alıcıya e-postayla gider)
+  tokenHash       String          @unique
+  tokenEnc        String
+  /// E-posta araması için sha256 (düz e-posta saklanmaz)
+  emailHash       String
+  /// AES-256-GCM: { buyer, items, amounts }
+  dataEnc         String
+  status          ShopOrderStatus @default(PENDING_PAYMENT)
+  paymentProvider String
+  paymentRef      String?
+  paidAt          DateTime?
+  orderId         String?         @unique
+  carrier         String?
+  trackingNo      String?
+  shippedAt       DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([status, createdAt])
+  @@index([emailHash])
 }

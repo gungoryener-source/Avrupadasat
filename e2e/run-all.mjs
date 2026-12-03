@@ -9,7 +9,7 @@ execFileSync("pnpm", ["-s", "--filter", "@avrupadasat/db", "seed:e2e"], {
   stdio: "ignore",
 });
 let failed = 0;
-for (const phase of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) {
+for (const phase of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]) {
   console.log(`\n══════ Aşama ${phase} ══════`);
   const r = spawnSync("node", [`e2e/phase${phase}.mjs`], {
     cwd: root,

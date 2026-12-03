@@ -436,15 +436,16 @@ export async function createWarehouseOrder(
   externalId: string,
   buyer: { name: string; street: string; zip: string; city: string; country: string },
   lines: { sku: string; quantity: number; priceCents: number }[],
+  channel: "MANUAL" | "WEBSHOP" = "MANUAL",
 ) {
-  const r = await importOne(tenantId, "MANUAL", {
+  const r = await importOne(tenantId, channel, {
     externalId,
     orderedAt: new Date(),
     buyer,
     lines,
   });
   const o = await forTenant(db(), tenantId).order.findFirst({
-    where: { channel: "MANUAL", externalId },
+    where: { channel, externalId },
     select: { id: true },
   });
   return { result: r, orderId: o?.id ?? null };

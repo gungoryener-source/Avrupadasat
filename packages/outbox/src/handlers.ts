@@ -159,6 +159,29 @@ const handlers: Partial<Record<EventType, Handler>> = {
       ),
     );
   },
+  "shop.order_confirmed.v1": async (payload, _row, ports) => {
+    const p = eventSchemas["shop.order_confirmed.v1"].parse(payload);
+    await ports.sendMail(
+      p.email,
+      templates.shopConfirmed(
+        p.number,
+        `${ports.appUrl}/shop/bestellung/${ports.decrypt(p.tokenEnc)}`,
+        ports.appUrl,
+      ),
+    );
+  },
+  "shop.order_shipped.v1": async (payload, _row, ports) => {
+    const p = eventSchemas["shop.order_shipped.v1"].parse(payload);
+    await ports.sendMail(
+      p.email,
+      templates.shopShipped(
+        p.number,
+        p.carrier,
+        p.trackingNo,
+        `${ports.appUrl}/shop/bestellung/${ports.decrypt(p.tokenEnc)}`,
+      ),
+    );
+  },
   "quote.accepted.v1": async (payload, _row, ports) => {
     const p = eventSchemas["quote.accepted.v1"].parse(payload);
     await toOps(ports, "Teklif onaylandı — onboarding başlat", [`Paket: ${p.packageCode}`]);

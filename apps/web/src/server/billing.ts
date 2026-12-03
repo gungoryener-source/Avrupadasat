@@ -322,7 +322,7 @@ export async function monthlyDraftRun(now = new Date()) {
   const period = previousPeriod(now);
   const tenants = await db().tenant.findMany({
     // Tedarikçi depo hesapları müşteri değildir. TODO(verify): tedarikçi depo ücretlendirmesi belirlenecek
-    where: { status: { in: ["ACTIVE", "ONBOARDING"] }, vendorId: null },
+    where: { status: { in: ["ACTIVE", "ONBOARDING"] }, vendorId: null, systemRole: null },
     select: { id: true, name: true },
   });
   let drafted = 0;

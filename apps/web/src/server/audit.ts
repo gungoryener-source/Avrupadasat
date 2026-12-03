@@ -71,7 +71,8 @@ export type AuditAction =
   | "catalog.imported"
   | "catalog.linked"
   | "catalog.unlinked"
-  | "catalog.content";
+  | "catalog.content"
+  | "shop.order_paid";
 
 export interface AuditInput {
   actorUserId?: string | null;

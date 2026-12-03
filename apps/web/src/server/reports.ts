@@ -90,6 +90,7 @@ export async function financeReport(actor: Actor, now = new Date()): Promise<Fin
         ...(ids ? { id: { in: ids } } : {}),
         status: { in: ["ACTIVE", "ONBOARDING"] },
         vendorId: null,
+        systemRole: null,
       },
       select: { id: true, name: true, packageCode: true, palletsInUse: true },
     }),
