@@ -89,6 +89,7 @@ export async function login(
   if (user.disabledAt) return { ok: false, reason: "disabled" };
 
   const role = await primaryRole(user.id, user.staffRole);
+  const isVendor = Boolean(await db().vendorMember.findUnique({ where: { userId: user.id } }));
   const off = twoFactorOff();
   const has2fa = !off && Boolean(user.twoFactorEnabledAt && user.twoFactorSecretEnc);
   const token = randomToken();
@@ -119,7 +120,8 @@ export async function login(
     ok: true,
     token,
     needsTwoFactor: has2fa,
-    needsTwoFactorSetup: !off && !has2fa && role !== null && requiresTwoFactor(role),
+    needsTwoFactorSetup:
+      !off && !has2fa && ((role !== null && requiresTwoFactor(role)) || isVendor),
   };
 }
 
@@ -137,6 +139,8 @@ export interface SessionInfo {
   twoFactorPassed: boolean;
   twoFactorEnabled: boolean;
   actor: Actor | null;
+  /** Dropship tedarikçi kullanıcısı (D1); onaylı tedarikçide dolu */
+  vendorId: string | null;
 }
 
 /** Token'dan oturum; süresi dolmuş veya hareketsiz oturumlar silinir */
@@ -145,7 +149,13 @@ export async function readSession(token: string | undefined | null): Promise<Ses
   const s = await db().session.findUnique({
     where: { tokenHash: sha256(token) },
     include: {
-      user: { include: { memberships: { orderBy: { createdAt: "asc" } }, partnerOf: true } },
+      user: {
+        include: {
+          memberships: { orderBy: { createdAt: "asc" } },
+          partnerOf: true,
+          vendorMember: { include: { vendor: { select: { status: true } } } },
+        },
+      },
     },
   });
   if (!s) return null;
@@ -187,6 +197,10 @@ export async function readSession(token: string | undefined | null): Promise<Ses
     twoFactorPassed: s.twoFactorPassed || twoFactorOff(),
     twoFactorEnabled: Boolean(u.twoFactorEnabledAt),
     actor,
+    vendorId:
+      u.vendorMember && u.vendorMember.vendor.status === "APPROVED"
+        ? u.vendorMember.vendorId
+        : null,
   };
 }
 
@@ -289,6 +303,7 @@ export async function issueToken(
   userId: string,
   purpose: "INVITE" | "PASSWORD_RESET",
   hours = purpose === "INVITE" ? 72 : 1,
+  audience: "panel" | "vendor" = "panel",
 ) {
   const token = randomToken();
   await db().$transaction(async (tx) => {
@@ -310,6 +325,7 @@ export async function issueToken(
       email: user.email,
       purpose,
       tokenEnc: encryptField(token),
+      ...(audience === "vendor" ? { audience } : {}),
     });
   });
   return token;

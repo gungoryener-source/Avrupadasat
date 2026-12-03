@@ -266,6 +266,50 @@ export const legal: ContentPage[] = [
     updated: "2026-12-01",
     reviewed: false,
   },
+  // TODO(verify): avukat — tedarikçi (dropship) çerçeve şartları; komisyon/ödeme modeli, GPSR ve ürün sorumluluğu, cezai şart
+  {
+    slug: "tedarikci-sartlari",
+    title: "Dropship Tedarikçi Şartları",
+    description: `${brand.name} dropship kataloğuna ürün yükleyen tedarikçiler için çerçeve şartlar${isDemo() ? " (taslak)" : ""}.`,
+    kicker: "Hukuki",
+    h1: "Dropship tedarikçi şartları",
+    intro: DRAFT,
+    sections: [
+      {
+        h2: "Kapsam",
+        paragraphs: [
+          `Tedarikçi, ${brand.name} kataloğuna yüklediği ürünleri ${brand.name} müşterisi satıcıların kendi satış kanallarında ve (açıldığında) ${brand.name} mağazasında satılmak üzere sunar. Ürünler ekip onayından sonra yayına alınır.`,
+        ],
+      },
+      {
+        h2: "Ürün bilgileri ve uygunluk",
+        paragraphs: [
+          "Tedarikçi; ürün açıklaması, fiyat, stok, menşe, GTİP ve üretici bilgilerinin doğru ve güncel olmasından sorumludur. AB'de satış için gerekli ürün güvenliği (GPSR), CE ve benzeri uygunluk belgelerini talep halinde sunar. [Sorumluluk paylaşımı — avukat]",
+        ],
+      },
+      {
+        h2: "Sipariş, gönderim ve iade",
+        paragraphs: [
+          "Tedarikçi, belirttiği hazırlık süresi içinde siparişi kargolar ve takip numarasını panele girer. Almanya deposundan gönderilen ürünlerde stok depoya ASN ile bildirilir. İade koşulları satıcıyla yapılan ayrı anlaşmaya tabidir. [Ayrıntı]",
+        ],
+      },
+      {
+        h2: "Ödeme",
+        paragraphs: [
+          `Satıcı müşteriler tedarikçiye toptan fiyatı doğrudan öder; ${brand.name} aylık mutabakat raporu hazırlar ve ödeme aracılığı yapmaz. [Komisyon modeli — belirlenecek]`,
+        ],
+      },
+      {
+        h2: "Askıya alma",
+        paragraphs: [
+          "Yanlış bilgi, tekrarlayan gecikme veya güvenlik sorunu halinde hesap ve ürünler yayından kaldırılabilir.",
+        ],
+      },
+    ],
+    schema: "WebPage",
+    updated: "2026-12-03",
+    reviewed: false,
+  },
   {
     slug: "impressum",
     title: "Impressum",

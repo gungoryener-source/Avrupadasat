@@ -48,7 +48,7 @@ const nextConfig: NextConfig = {
             : securityHeaders,
       },
       {
-        source: "/(panel|admin)/:path*",
+        source: "/(panel|admin|tedarikci-paneli)/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
       // Token içeren sayfalar: Referer ile token sızmasın, önbelleğe alınmasın

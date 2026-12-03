@@ -60,7 +60,15 @@ export type AuditAction =
   | "stocktake.opened"
   | "stocktake.completed"
   | "stocktake.canceled"
-  | "labels.printed";
+  | "labels.printed"
+  | "vendor.applied"
+  | "vendor.status_changed"
+  | "vendor.updated"
+  | "catalog.created"
+  | "catalog.updated"
+  | "catalog.submitted"
+  | "catalog.reviewed"
+  | "catalog.imported";
 
 export interface AuditInput {
   actorUserId?: string | null;

@@ -75,7 +75,11 @@ const handlers: Partial<Record<EventType, Handler>> = {
     const link = `${ports.appUrl}/sifre/${ports.decrypt(p.tokenEnc)}`;
     await ports.sendMail(
       p.email,
-      p.purpose === "INVITE" ? templates.invite(link) : templates.reset(link),
+      p.purpose === "INVITE"
+        ? p.audience === "vendor"
+          ? templates.vendorInvite(link)
+          : templates.invite(link)
+        : templates.reset(link),
     );
   },
   "quote.sent.v1": async (payload, _row, ports) => {

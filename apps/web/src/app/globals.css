@@ -963,3 +963,30 @@ fieldset.field legend {
     animation: none;
   }
 }
+
+.g3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 720px) {
+  .g3 {
+    grid-template-columns: 1fr;
+  }
+}
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.thumbs figure {
+  margin: 0;
+  width: 120px;
+}
+.thumbs img {
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}

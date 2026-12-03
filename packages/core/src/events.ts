@@ -89,6 +89,8 @@ export const userInvitedV1 = z.object({
   email: z.email(),
   purpose: z.enum(["INVITE", "PASSWORD_RESET"]),
   tokenEnc: z.string(),
+  /** Davet metni: müşteri/ekip paneli (varsayılan) veya dropship tedarikçi paneli — eski olaylarda yok */
+  audience: z.enum(["panel", "vendor"]).optional(),
 });
 
 export const quoteSentV1 = z.object({

@@ -13,7 +13,7 @@ afterEach(() => {
 describe("demo giriş bilgisi", () => {
   it("yalnız demo + 2FA kapalı + şifre tanımlıyken gösterilir", () => {
     Object.assign(process.env, { DEMO_ENVIRONMENT: "1", AUTH_2FA_OFF: "1", DEMO_PASSWORD: "x-1" });
-    expect(demoLogins()?.accounts).toHaveLength(2);
+    expect(demoLogins()?.accounts).toHaveLength(3);
     expect(demoLogins()?.password).toBe("x-1");
   });
   it("gerçek ortamda, 2FA açıkken veya şifre yokken gösterilmez", () => {

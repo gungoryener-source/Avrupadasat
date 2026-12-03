@@ -13,6 +13,7 @@ import {
   startTwoFactorSetup,
 } from "@/server/auth";
 import {
+  homeFor,
   clearSessionCookie,
   clientIp,
   sessionToken,
@@ -57,10 +58,7 @@ export async function loginAction(_: FormState, fd: FormData): Promise<FormState
   if (r.needsTwoFactorSetup) redirect("/hesap/2fa");
   const s = await readSession(r.token);
   const next = safeNext(fd.get("next"));
-  redirect(
-    next ||
-      (s?.actor && ["CLIENT_OWNER", "CLIENT_USER"].includes(s.actor.role) ? "/panel" : "/admin"),
-  );
+  redirect(next || homeFor(s));
 }
 
 export async function twoFactorAction(_: FormState, fd: FormData): Promise<FormState> {
@@ -69,10 +67,7 @@ export async function twoFactorAction(_: FormState, fd: FormData): Promise<FormS
   const fresh = await passTwoFactor(token, String(fd.get("code") ?? ""), await clientIp());
   if (!fresh) return { error: "Kod hatalı veya süresi geçmiş." };
   await setSessionCookie(fresh);
-  const s = await readSession(fresh);
-  redirect(
-    s?.actor && ["CLIENT_OWNER", "CLIENT_USER"].includes(s.actor.role) ? "/panel" : "/admin",
-  );
+  redirect(homeFor(await readSession(fresh)));
 }
 
 export async function startTwoFactorAction(): Promise<FormState> {
@@ -96,7 +91,7 @@ export async function confirmTwoFactorAction(prev: FormState, fd: FormData): Pro
     await clientIp(),
   );
   if (!ok) return { ...prev, error: "Kod doğrulanamadı. Uygulamadaki güncel kodu yazın." };
-  redirect(s.actor && ["CLIENT_OWNER", "CLIENT_USER"].includes(s.actor.role) ? "/panel" : "/admin");
+  redirect(homeFor(s));
 }
 
 export async function logoutAction() {

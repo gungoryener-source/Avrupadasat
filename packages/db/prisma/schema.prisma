@@ -185,6 +185,7 @@ model User {
   tokens      AuthToken[]
   /// Arayüz dili: tr | de | en
   locale      String              @default("tr")
+  vendorMember VendorMember?
 }
 
 model Session {
@@ -525,6 +526,128 @@ model DropshipOrder {
   @@unique([orderId, supplierId])
   @@index([tenantId, status, dueBy])
   @@index([supplierId, status])
+}
+
+enum VendorStatus {
+  APPLIED
+  APPROVED
+  SUSPENDED
+  REJECTED
+}
+
+/// Platform tedarikçisi (dropship kataloğu; D1). Firmaların kendi tedarikçisi (Supplier) ayrıdır.
+model Vendor {
+  id             String       @id @default(cuid())
+  name           String
+  legalName      String
+  taxId          String?
+  email          String
+  phone          String
+  city           String
+  country        String       @default("TR")
+  website        String?
+  description    String?
+  status         VendorStatus @default(APPLIED)
+  reviewNote     String?
+  approvedAt     DateTime?
+  approvedById   String?
+  /// Başvuruda alınan izinler ve sürüm
+  termsAcceptedAt DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  members  VendorMember[]
+  products CatalogProduct[]
+
+  @@index([status, createdAt])
+}
+
+model VendorMember {
+  id        String   @id @default(cuid())
+  vendorId  String
+  userId    String   @unique
+  role      String   @default("OWNER")
+  createdAt DateTime @default(now())
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId])
+}
+
+enum CatalogStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+/// Katalog ürünü: tedarikçi veya ekip yükler, ekip onaylar; onaylı ürün satıcılara ve vitrine açılır
+model CatalogProduct {
+  id               String        @id @default(cuid())
+  vendorId         String
+  slug             String        @unique
+  title            String
+  descriptionTr    String
+  titleDe          String?
+  descriptionDe    String?
+  bulletsDe        String?
+  category         String
+  brand            String?
+  originCountry    String        @default("TR")
+  hsCode           String?
+  gpsrManufacturer String
+  gpsrResponsible  String?
+  /// [{ key, type }] — depolama anahtarları, ilk görsel kapak
+  images           Json          @default("[]")
+  status           CatalogStatus @default(DRAFT)
+  reviewNote       String?
+  submittedAt      DateTime?
+  approvedAt       DateTime?
+  approvedById     String?
+  /// Gönderim seçenekleri (D3): Türkiye'den doğrudan / Almanya deposundan
+  shipFromTr       Boolean       @default(true)
+  shipFromDe       Boolean       @default(false)
+  handlingDays     Int           @default(2)
+  /// Avrupadasat Shop'ta satışa açık (D4)
+  shopEnabled      Boolean       @default(false)
+  createdById      String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  vendor   Vendor           @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  variants CatalogVariant[]
+
+  @@index([status, category])
+  @@index([vendorId, status])
+}
+
+model CatalogVariant {
+  id             String   @id @default(cuid())
+  productId      String
+  vendorSku      String
+  optionLabel    String?
+  ean            String?
+  /// Tedarikçinin satıcıya toptan fiyatı (net, cent)
+  wholesaleCents Int
+  /// Önerilen perakende fiyat (KDV dahil, cent)
+  rrpCents       Int
+  moq            Int      @default(1)
+  /// Tedarikçideki stok (Türkiye) ve Almanya deposundaki stok (D3)
+  stock          Int      @default(0)
+  stockDe        Int      @default(0)
+  weightGrams    Int
+  lengthMm       Int?
+  widthMm        Int?
+  heightMm       Int?
+  active         Boolean  @default(true)
+  updatedAt      DateTime @updatedAt
+
+  product CatalogProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, vendorSku])
+  @@index([ean])
 }
 
 /// Talep aşama geçmişi (huni raporu ve aşama süreleri için)

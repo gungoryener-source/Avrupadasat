@@ -22,6 +22,7 @@ import {
   syncOrders,
 } from "../src/server/orders";
 import { DEMO_ACCOUNTS } from "../src/server/demo-accounts";
+import { seedCatalogDemo } from "./demo-catalog";
 import { syncSystemTasks } from "../src/server/system-tasks";
 import { hashPassword } from "../src/server/password";
 import { advanceStage, createAsn, importCatalog, receiveShipment } from "../src/server/shipments";
@@ -82,6 +83,7 @@ async function resetCredentials() {
   for (const [email, secret] of [
     [DEMO.admin, DEMO.adminSecret],
     [DEMO.owner, DEMO.ownerSecret],
+    [DEMO_ACCOUNTS.vendor, DEMO.ownerSecret],
   ] as const) {
     const u = await db().user.findUnique({ where: { email } });
     if (!u) continue;
@@ -157,6 +159,7 @@ const DEMO_COMPANY: Record<
 };
 
 async function upgradeDemo() {
+  await seedCatalogDemo({ password: DEMO.password, secret: DEMO.ownerSecret });
   for (const [slug, d] of Object.entries(DEMO_COMPANY)) {
     const t = await db().tenant.findUnique({
       where: { slug },

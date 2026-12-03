@@ -37,16 +37,20 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   // Ekip paneli açıkken vadesi gelen yeniden denemeler de işlenir (yanıt sonrasında)
   kickOutbox();
   const r = s.actor.role;
-  const [unread, openTickets, pendingDocs, myTasks] = await Promise.all([
-    unreadCount(s.actor.userId),
-    can(r, "ticket.read")
-      ? db().ticket.count({ where: { status: { in: ["OPEN", "WAITING_TEAM"] } } })
-      : 0,
-    can(r, "document.review") ? db().document.count({ where: { review: "PENDING" } }) : 0,
-    can(r, "task.read")
-      ? db().task.count({ where: { assigneeId: s.actor.userId, status: { not: "COMPLETED" } } })
-      : 0,
-  ]);
+  const [unread, openTickets, pendingDocs, myTasks, pendingCatalog, newVendors] = await Promise.all(
+    [
+      unreadCount(s.actor.userId),
+      can(r, "ticket.read")
+        ? db().ticket.count({ where: { status: { in: ["OPEN", "WAITING_TEAM"] } } })
+        : 0,
+      can(r, "document.review") ? db().document.count({ where: { review: "PENDING" } }) : 0,
+      can(r, "task.read")
+        ? db().task.count({ where: { assigneeId: s.actor.userId, status: { not: "COMPLETED" } } })
+        : 0,
+      can(r, "vendor.manage") ? db().catalogProduct.count({ where: { status: "PENDING" } }) : 0,
+      can(r, "vendor.manage") ? db().vendor.count({ where: { status: "APPLIED" } }) : 0,
+    ],
+  );
   const raw: { title?: string; items: Item[] }[] = [
     { items: [{ href: "/admin", label: "Panel", icon: "home", exact: true }] },
     {
@@ -92,6 +96,20 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         },
         { href: "/admin/siparisler", label: "Siparişler", icon: "cart", perm: "order.read" },
         { href: "/admin/kanallar", label: "Kanal senkronu", icon: "layers", perm: "order.read" },
+        {
+          href: "/admin/katalog",
+          label: "Dropship kataloğu",
+          icon: "box",
+          perm: "vendor.manage",
+          badge: pendingCatalog,
+        },
+        {
+          href: "/admin/tedarikciler",
+          label: "Dropship tedarikçileri",
+          icon: "users",
+          perm: "vendor.manage",
+          badge: newVendors,
+        },
         { href: "/admin/iadeler", label: "İadeler", icon: "return", perm: "order.read" },
         {
           href: "/admin/destek",

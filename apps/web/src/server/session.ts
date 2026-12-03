@@ -71,3 +71,20 @@ export async function requireClient(permission?: Permission, next = "/panel") {
   if (permission && !can(actor.role, permission)) redirect("/panel?hata=yetki");
   return { ...s, actor: { ...actor, tenantId: actor.tenantId! } };
 }
+
+/** Oturum sahibinin varsayılan paneli */
+export function homeFor(s: SessionInfo | null): string {
+  if (s?.actor && ["CLIENT_OWNER", "CLIENT_USER"].includes(s.actor.role)) return "/panel";
+  if (!s?.actor && s?.vendorId) return "/tedarikci-paneli";
+  return "/admin";
+}
+
+/** Dropship tedarikçi paneli: onaylı tedarikçi üyesi + 2FA zorunlu */
+export async function requireVendor(next = "/tedarikci-paneli") {
+  const s = await currentSession();
+  if (!s) redirect(`/giris?next=${encodeURIComponent(next)}`);
+  if (!s.twoFactorPassed) redirect("/giris/2fa");
+  if (!s.vendorId) redirect(s.actor ? homeFor(s) : "/giris?hata=yetki");
+  if (!s.twoFactorEnabled && !twoFactorOff()) redirect("/hesap/2fa");
+  return { ...s, vendorId: s.vendorId };
+}

@@ -89,6 +89,8 @@ export const PERMISSIONS = [
   "subscription.manage",
   /** Müşterinin paket değişikliği talep etmesi */
   "subscription.request",
+  /** Dropship: tedarikçi başvurusu onayı ve katalog ürün incelemesi */
+  "vendor.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -96,7 +98,15 @@ const MATRIX: Record<Role, readonly Permission[]> = {
   ADMIN: PERMISSIONS,
   /** Personel/yetki ve fiyat listesi yönetimi yalnız Süper yöneticide */
   MANAGER: PERMISSIONS.filter((p) => p !== "staff.manage" && p !== "pricing.manage"),
-  SALES: ["lead.read", "lead.write", "quote.write", "tenant.read", "ticket.read", "task.read"],
+  SALES: [
+    "lead.read",
+    "lead.write",
+    "quote.write",
+    "tenant.read",
+    "ticket.read",
+    "task.read",
+    "vendor.manage",
+  ],
   OPS: [
     "tenant.read",
     "shipment.read",
@@ -114,6 +124,7 @@ const MATRIX: Record<Role, readonly Permission[]> = {
     "task.write",
     "document.review",
     "tax.read",
+    "vendor.manage",
   ],
   FINANCE: [
     "tenant.read",

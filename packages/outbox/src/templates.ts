@@ -58,6 +58,15 @@ export const templates = {
       button: { label: "Şifremi belirle", href: link },
       note: "Bağlantı 72 saat geçerlidir ve yalnız bir kez kullanılabilir. Bu daveti beklemiyorsanız e-postayı yok sayın.",
     }),
+  vendorInvite: (link: string) =>
+    layout("Tedarikçi hesabınız onaylandı", {
+      title: "Tedarikçi panelinize hoş geldiniz",
+      paragraphs: [
+        `${brand.name} dropship tedarikçi başvurunuz onaylandı. Aşağıdaki bağlantıdan şifrenizi belirleyip iki adımlı doğrulamayı kurduktan sonra ürünlerinizi yükleyebilirsiniz.`,
+      ],
+      button: { label: "Şifremi belirle", href: link },
+      note: "Bağlantı 72 saat geçerlidir ve yalnız bir kez kullanılabilir. Bu e-postayı beklemiyorsanız yok sayın.",
+    }),
   reset: (link: string) =>
     layout("Şifre sıfırlama bağlantınız", {
       title: "Şifrenizi sıfırlayın",
