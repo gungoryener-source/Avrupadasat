@@ -11,6 +11,7 @@ import { audit } from "./audit";
 import { db } from "./db";
 import { detectType, scanBuffer } from "./files";
 import { notifyStaff } from "./notifications";
+import { syncCatalogLinks } from "./catalog-seller";
 import { slugify } from "./slug";
 import { getObject, putObject } from "./storage";
 
@@ -114,6 +115,16 @@ export async function saveProduct(
             createdById: actor.userId,
           },
         });
+    // Silinen varyanta bağlı satıcı kartları: stok 0 (bağlantı veritabanında boşaltılır)
+    await tx.stockItem.updateMany({
+      where: {
+        catalogVariant: {
+          productId: p.id,
+          vendorSku: { notIn: input.variants.map((v) => v.vendorSku) },
+        },
+      },
+      data: { quantity: 0 },
+    });
     await tx.catalogVariant.deleteMany({
       where: { productId: p.id, vendorSku: { notIn: input.variants.map((v) => v.vendorSku) } },
     });
@@ -133,6 +144,8 @@ export async function saveProduct(
       },
       tx,
     );
+    // Satıcı mağazalarındaki bağlı kartlar: stok, maliyet, kurallı fiyat
+    await syncCatalogLinks({ productIds: [p.id] }, tx);
     return p.id;
   });
   if (status === "PENDING" && existing?.status === "APPROVED")
@@ -198,6 +211,7 @@ export async function reviewProduct(
       ...(status !== "APPROVED" ? { shopEnabled: false } : {}),
     },
   });
+  await syncCatalogLinks({ productIds: [p.id] });
   await audit({
     actorUserId,
     action: "catalog.reviewed",
@@ -302,3 +316,68 @@ export async function vendorProducts(vendorId: string) {
 }
 
 export { ownedProduct };
+
+/**
+ * Katalog düzeyinde Almanca içerik taslağı (AI; anahtar yoksa mock). Ekip düzenleyip kaydeder;
+ * satıcı ürünü mağazasına eklediğinde taslak olarak kopyalanır ve satıcı kendi onaylar.
+ */
+export async function generateCatalogContent(
+  productId: string,
+  actorUserId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const p = await db().catalogProduct.findUnique({ where: { id: productId } });
+  if (!p) return { ok: false, error: "Ürün bulunamadı" };
+  const { draftProductContent } = await import("./ai");
+  try {
+    const d = await draftProductContent({
+      title: p.title,
+      features: p.descriptionTr,
+      category: p.category,
+    });
+    await db().catalogProduct.update({
+      where: { id: p.id },
+      data: {
+        titleDe: d.titleDe,
+        bulletsDe: d.bulletsDe.join("\n"),
+        descriptionDe: d.descriptionDe,
+      },
+    });
+    await audit({
+      actorUserId,
+      action: "catalog.content",
+      entity: "CatalogProduct",
+      entityId: p.id,
+      meta: { generated: true },
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
+
+export async function saveCatalogContent(
+  productId: string,
+  edits: { titleDe: string; bulletsDe: string; descriptionDe: string },
+  actorUserId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const all = `${edits.titleDe}\n${edits.bulletsDe}\n${edits.descriptionDe}`;
+  if (all.includes("[Demo]")) return { ok: false, error: "Demo etiketi içeren metni düzenleyin" };
+  if (edits.titleDe.trim().length < 5 || edits.descriptionDe.trim().length < 20)
+    return { ok: false, error: "Almanca başlık ve açıklama eksik" };
+  const u = await db().catalogProduct.updateMany({
+    where: { id: productId },
+    data: {
+      titleDe: edits.titleDe.trim().slice(0, 200),
+      bulletsDe: edits.bulletsDe.trim().slice(0, 1500),
+      descriptionDe: edits.descriptionDe.trim().slice(0, 2000),
+    },
+  });
+  if (!u.count) return { ok: false, error: "Ürün bulunamadı" };
+  await audit({
+    actorUserId,
+    action: "catalog.content",
+    entity: "CatalogProduct",
+    entityId: productId,
+  });
+  return { ok: true };
+}

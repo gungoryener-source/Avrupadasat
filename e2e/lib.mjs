@@ -113,7 +113,7 @@ export async function login(page, email, password, secret) {
   await page.getByRole("button", { name: "Giriş yap" }).click();
   await page.waitForURL(/\/giris\/2fa/);
   await enterTotp(page, secret);
-  await page.waitForURL(/\/(panel|admin)/);
+  await page.waitForURL(/\/(panel|admin|tedarikci-paneli)/);
 }
 
 /** Aynı kod bir kez kullanılabildiği için reddedilirse bir sonraki 30 sn'lik adımı bekler */
@@ -122,7 +122,7 @@ export async function enterTotp(page, secret) {
     await page.getByLabel("Doğrulama kodu").fill(totp(secret));
     await page.getByRole("button", { name: "Doğrula" }).click();
     const r = await Promise.race([
-      page.waitForURL(/\/(panel|admin)/, { timeout: 8000 }).then(() => "ok"),
+      page.waitForURL(/\/(panel|admin|tedarikci-paneli)/, { timeout: 8000 }).then(() => "ok"),
       page
         .getByText("Kod hatalı")
         .waitFor({ timeout: 8000 })

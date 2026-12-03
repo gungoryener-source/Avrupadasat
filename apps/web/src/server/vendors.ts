@@ -6,6 +6,7 @@ import { vendorApplication } from "@avrupadasat/core/catalog";
 import type { VendorStatus } from "@avrupadasat/db";
 import { z } from "zod";
 import { audit } from "./audit";
+import { syncCatalogLinks } from "./catalog-seller";
 import { issueToken } from "./auth";
 import { db } from "./db";
 import { notifyStaff, notifyUsers } from "./notifications";
@@ -114,6 +115,7 @@ export async function setVendorStatus(
       tx,
     );
   });
+  await syncCatalogLinks({ vendorId });
   const TITLE = {
     APPROVED: "Tedarikçi hesabınız onaylandı",
     SUSPENDED: "Tedarikçi hesabınız askıya alındı",

@@ -18,6 +18,7 @@ const SECRETS = {
   partner: "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U",
   other: "KRUGKIDROVUWG2ZAMJZG653OEBTG66BA",
   tax: "GAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQ",
+  vendor: "ONSWG4TFOQQGC3TEEBXW65DIMVZHGIDB",
 };
 
 async function user(
@@ -105,6 +106,44 @@ async function main() {
       { tenantId: tenant.id, step: "LUCID", status: "BEKLIYOR" },
     ],
   });
+  // Dropship katalog tedarikçisi (D2 e2e): onaylı, bir yayında ürün
+  await prisma.vendor.deleteMany({ where: { email: "e2e-vendor@ornek.de" } });
+  const vendorUser = await user("e2e-vendor@ornek.de", "Murat Kilim", null, SECRETS.vendor);
+  const vendor = await prisma.vendor.create({
+    data: {
+      name: "E2E Bakır Atölyesi",
+      legalName: "E2E Bakır Atölyesi Ltd. Şti.",
+      email: "e2e-vendor@ornek.de",
+      phone: "+90 342 000 00 00",
+      city: "Gaziantep",
+      status: "APPROVED",
+      approvedAt: new Date(),
+      termsAcceptedAt: new Date(),
+      members: { create: { userId: vendorUser.id, role: "OWNER" } },
+    },
+  });
+  await prisma.catalogProduct.create({
+    data: {
+      vendorId: vendor.id,
+      slug: "e2e-bakir-cezve",
+      title: "E2E bakır cezve",
+      descriptionTr: "Elde dövme bakır cezve, 300 ml, ahşap sap.",
+      category: "ev-mutfak",
+      gpsrManufacturer: "E2E Bakır Atölyesi Ltd. Şti., Gaziantep",
+      status: "APPROVED",
+      approvedAt: new Date(),
+      createdById: vendorUser.id,
+      variants: {
+        create: {
+          vendorSku: "E2E-CZV",
+          wholesaleCents: 1000,
+          rrpCents: 2990,
+          stock: 25,
+          weightGrams: 400,
+        },
+      },
+    },
+  });
   const os = await prisma.shipment.create({
     data: { tenantId: other.id, reference: "GIZLI-1", pallets: 3 },
   });
@@ -115,6 +154,7 @@ async function main() {
       owner: { email: owner.email, secret: SECRETS.owner },
       partner: { email: partner.email, secret: SECRETS.partner },
       tax: { email: tax.email, secret: SECRETS.tax },
+      vendor: { email: vendorUser.email, secret: SECRETS.vendor, vendorId: vendor.id },
       other: { email: otherOwner.email, secret: SECRETS.other },
       tenantId: tenant.id,
       otherTenantId: other.id,

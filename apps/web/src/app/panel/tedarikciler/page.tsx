@@ -80,7 +80,13 @@ export default async function SuppliersPage() {
                       )}
                     </td>
                     <td>
-                      <RotateLink id={x.id} />
+                      {x.vendorId ? (
+                        <span className="muted" style={{ fontSize: 12 }}>
+                          Katalog tedarikçisi: siparişler tedarikçi paneline düşer
+                        </span>
+                      ) : (
+                        <RotateLink id={x.id} />
+                      )}
                       <form action={toggleSupplierAction}>
                         <input type="hidden" name="id" value={x.id} />
                         <input type="hidden" name="active" value={x.active ? "0" : "1"} />

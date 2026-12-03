@@ -50,12 +50,15 @@ describe.skipIf(!process.env.DATABASE_URL)("dropship tedarikçi ve katalog", () 
     const staff = (
       await db().user.create({ data: { email: `${run}-staff@ornek.de`, name: "Ekip" } })
     ).id;
-    const a = await applyVendor(app("a"), `10.0.0.${Date.now() % 200}`);
-    const b = await applyVendor(app("b"), `10.1.0.${Date.now() % 200}`);
+    const a = await applyVendor(app("a"), `10.0.0.${run}`);
+    const b = await applyVendor(app("b"), `10.1.0.${run}`);
     if (!a.ok || !b.ok) throw new Error("başvuru");
     vendorIds.push(a.vendorId, b.vendorId);
     // Aynı e-postayla ikinci başvuru alınmaz
-    expect(await applyVendor(app("a"), "10.2.0.1")).toEqual({ ok: false, reason: "exists" });
+    expect(await applyVendor(app("a"), `10.2.${run.slice(-6)}`)).toEqual({
+      ok: false,
+      reason: "exists",
+    });
 
     const ownerA = (await db().vendorMember.findFirstOrThrow({ where: { vendorId: a.vendorId } }))
       .userId;
@@ -120,7 +123,7 @@ describe.skipIf(!process.env.DATABASE_URL)("dropship tedarikçi ve katalog", () 
   });
 
   it("CSV: yeni ürün taslak, mevcut SKU güncellenir, hatalı ürün raporlanır", async () => {
-    const r = await applyVendor(app("c"), `10.3.0.${Date.now() % 200}`);
+    const r = await applyVendor(app("c"), `10.3.0.${run}`);
     if (!r.ok) throw new Error("başvuru");
     vendorIds.push(r.vendorId);
     const userId = (await db().vendorMember.findFirstOrThrow({ where: { vendorId: r.vendorId } }))

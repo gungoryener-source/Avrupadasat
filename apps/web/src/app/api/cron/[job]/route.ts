@@ -1,5 +1,6 @@
 import { encryptLegacyInvoices, monthlyDraftRun, snapshotStorage } from "@/server/billing";
 import { importChannelReturns, retryTrackingPushes, runChannelStock } from "@/server/channel-sync";
+import { notifyMonthlyReconciliation } from "@/server/catalog-seller";
 import { db } from "@/server/db";
 import { runDunning, syncSubscriptions } from "@/server/subscriptions";
 import { rescanReturnPhotos } from "@/server/returns";
@@ -48,6 +49,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ job: st
     return Response.json({
       ...(await monthlyDraftRun()),
       encrypted: await encryptLegacyInvoices(),
+      // Dropship mutabakat bildirimi: ayın ilk günü (önceki ay)
+      dropshipRecon: new Date().getUTCDate() === 1 ? await notifyMonthlyReconciliation() : 0,
     });
   if (job === "sync") {
     const now = new Date();

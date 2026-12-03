@@ -10,6 +10,8 @@ import type { CatalogSaveState } from "@/components/catalog/ProductForm";
 import {
   addCatalogImage,
   type CatalogActor,
+  generateCatalogContent,
+  saveCatalogContent,
   importCatalogCsv,
   removeCatalogImage,
   reviewProduct,
@@ -18,6 +20,7 @@ import {
 } from "@/server/catalog";
 import { describeFieldErrors, productFromForm } from "@/server/catalog-form";
 import { parseCsv } from "@/server/csv";
+import { shipDropshipForVendor } from "@/server/dropship";
 import { currentSession, requireStaff, requireVendor } from "@/server/session";
 import { setVendorStatus, updateVendorProfile } from "@/server/vendors";
 
@@ -145,7 +148,51 @@ export async function setVendorStatusAction(fd: FormData) {
   redirect(`/admin/tedarikciler/${id}?ok=${encodeURIComponent("Durum güncellendi.")}`);
 }
 
+export async function generateCatalogContentAction(fd: FormData) {
+  const s = await requireStaff("vendor.manage");
+  const id = String(fd.get("productId") ?? "");
+  const r = await generateCatalogContent(id, s.actor.userId);
+  redirect(
+    back(
+      "/admin/katalog",
+      id,
+      r.ok ? { ok: "Almanca taslak üretildi; kontrol edip kaydedin." } : { hata: r.error },
+    ),
+  );
+}
+
+export async function saveCatalogContentAction(fd: FormData) {
+  const s = await requireStaff("vendor.manage");
+  const id = String(fd.get("productId") ?? "");
+  const r = await saveCatalogContent(
+    id,
+    {
+      titleDe: String(fd.get("titleDe") ?? ""),
+      bulletsDe: String(fd.get("bulletsDe") ?? ""),
+      descriptionDe: String(fd.get("descriptionDe") ?? ""),
+    },
+    s.actor.userId,
+  );
+  redirect(
+    back("/admin/katalog", id, r.ok ? { ok: "Almanca içerik kaydedildi." } : { hata: r.error }),
+  );
+}
+
 /* ——— Yalnız tedarikçi ——— */
+
+export type ShipState = { ok?: boolean; error?: string } | undefined;
+
+export async function shipVendorOrderAction(_: ShipState, fd: FormData): Promise<ShipState> {
+  const v = await requireVendor();
+  const r = await shipDropshipForVendor(
+    v.vendorId,
+    v.userId,
+    String(fd.get("poId") ?? ""),
+    String(fd.get("carrier") ?? ""),
+    String(fd.get("trackingNo") ?? ""),
+  );
+  return r.ok ? { ok: true } : { error: r.error };
+}
 
 export async function updateVendorProfileAction(fd: FormData) {
   const v = await requireVendor();

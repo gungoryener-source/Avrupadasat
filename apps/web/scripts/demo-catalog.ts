@@ -5,6 +5,7 @@
 import { crc32, deflateSync } from "node:zlib";
 import { encryptField } from "@avrupadasat/db/crypto";
 import { addCatalogImage, reviewProduct, saveProduct, submitProduct } from "../src/server/catalog";
+import { addToStore } from "../src/server/catalog-seller";
 import { db } from "../src/server/db";
 import { DEMO_ACCOUNTS } from "../src/server/demo-accounts";
 import { hashPassword } from "../src/server/password";
@@ -146,5 +147,14 @@ export async function seedCatalogDemo(cred: { password: string; secret: string }
     await submitProduct(actor, r.id);
     await reviewProduct(r.id, "APPROVE", null, admin.id);
   }
+  // Demo satıcı (Yıldız Tekstil) peştemali mağazasına eklemiş olsun
+  const t = await db().tenant.findUnique({ where: { slug: "yildiz-tekstil" } });
+  const pst = await db().catalogVariant.findFirst({ where: { vendorSku: "DH-PST-01" } });
+  if (t && pst)
+    await addToStore(t.id, admin.id, [pst.id], {
+      markupPct: 80,
+      markupFixedCents: 0,
+      round99: true,
+    });
   console.info(`Demo katalog: ${PRODUCTS.length} onaylı ürün (${email})`);
 }

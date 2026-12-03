@@ -140,3 +140,31 @@ describe("başvuru ve yayın eksikleri", () => {
     ).toHaveLength(4);
   });
 });
+
+describe("satıcı fiyat kuralı", () => {
+  it(",99 yuvarlama", async () => {
+    const { roundTo99 } = await import("./catalog");
+    expect(roundTo99(1990)).toBe(1999);
+    expect(roundTo99(1999)).toBe(1999);
+    expect(roundTo99(2000)).toBe(2099);
+    expect(roundTo99(1950)).toBe(1999);
+  });
+  it("toptan + %60 → KDV dahil ,99", async () => {
+    const { sellPriceCents } = await import("./catalog");
+    // 10,00 × 1,6 = 16,00 net → 19,04 brüt → 19,99
+    expect(sellPriceCents(1000, { markupPct: 60, markupFixedCents: 0, round99: true })).toBe(1999);
+    expect(sellPriceCents(1000, { markupPct: 0, markupFixedCents: 500, round99: false })).toBe(
+      1785,
+    );
+  });
+  it("birim kâr", async () => {
+    const { unitProfit } = await import("./catalog");
+    const r = unitProfit({
+      sellGrossCents: 1190,
+      wholesaleCents: 500,
+      feePct: 15,
+      shippingCents: 200,
+    });
+    expect(r).toMatchObject({ netCents: 1000, feeCents: 179, profitCents: 121 });
+  });
+});

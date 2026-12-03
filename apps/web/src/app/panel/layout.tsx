@@ -48,6 +48,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         { href: "/panel/siparisler", label: t("nav.orders"), icon: "cart", badge: processing },
         { href: "/panel/iadeler", label: t("nav.returns"), icon: "return" },
         { href: "/panel/pazaryerleri", label: t("nav.marketplaces"), icon: "plug" },
+        { href: "/panel/katalog", label: t("nav.dropshipCatalog"), icon: "layers" },
         { href: "/panel/tedarikciler", label: t("nav.suppliers"), icon: "truck" },
       ],
     },

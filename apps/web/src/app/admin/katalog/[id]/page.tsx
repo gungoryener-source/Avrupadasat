@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { reviewProductAction } from "@/app/catalog-actions";
+import {
+  generateCatalogContentAction,
+  reviewProductAction,
+  saveCatalogContentAction,
+} from "@/app/catalog-actions";
 import { ProductEditor } from "@/components/catalog/ProductEditor";
 import { Submit } from "@/components/Submit";
 import { ownedProduct } from "@/server/catalog";

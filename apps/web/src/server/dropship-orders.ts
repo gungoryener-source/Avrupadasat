@@ -4,6 +4,7 @@
  */
 import { DROPSHIP_DEFAULT_LEAD_DAYS, splitOrderLines } from "@avrupadasat/core/dropship";
 import type { Prisma } from "@avrupadasat/db";
+import { onVendorPurchaseOrder } from "./catalog-seller";
 import { emit } from "./outbox";
 
 type Tx = Prisma.TransactionClient;
@@ -34,9 +35,11 @@ export async function createDropshipOrders<
     const sup = await tx.supplier.findFirstOrThrow({ where: { id: supplierId, tenantId } });
     const items = await tx.stockItem.findMany({
       where: { tenantId, sku: { in: lines.map((l) => l.sku) } },
-      select: { sku: true, name: true, supplierSku: true },
+      select: { sku: true, name: true, supplierSku: true, costCents: true },
     });
     const meta = new Map(items.map((i) => [i.sku, i]));
+    // Katalog tedarikçisi satıcının perakende fiyatını görmez: PO toptan fiyatla açılır
+    const unit = (l: L) => (sup.vendorId ? (meta.get(l.sku)?.costCents ?? 0) : l.priceCents);
     const po = await tx.dropshipOrder.create({
       data: {
         tenantId,
@@ -47,15 +50,17 @@ export async function createDropshipOrders<
           supplierSku: meta.get(l.sku)?.supplierSku ?? null,
           name: meta.get(l.sku)?.name ?? l.sku,
           quantity: l.quantity,
-          priceCents: l.priceCents,
+          priceCents: unit(l),
         })),
-        valueCents: lines.reduce((s, l) => s + l.priceCents * l.quantity, 0),
+        valueCents: lines.reduce((s, l) => s + unit(l) * l.quantity, 0),
         dueBy: new Date(
           now.getTime() + (sup.leadTimeDays || DROPSHIP_DEFAULT_LEAD_DAYS) * 86_400_000,
         ),
       },
     });
-    if (sup.portalTokenEnc)
+    // Katalog tedarikçisi: stok düşer, bağlı kartlar güncellenir, tedarikçi paneline bildirim
+    if (sup.vendorId) await onVendorPurchaseOrder(tx, tenantId, sup.vendorId, lines);
+    else if (sup.portalTokenEnc)
       await emit(
         tx,
         "dropship.created.v1",

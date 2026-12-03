@@ -49,6 +49,9 @@ export default async function CatalogAdmin({
         </Link>{" "}
         <Link className="btn btn-o btn-sm" href="/admin/katalog/toplu-yukle">
           CSV ile yükle
+        </Link>{" "}
+        <Link className="btn btn-o btn-sm" href="/admin/katalog/mutabakat">
+          Aylık mutabakat
         </Link>
       </p>
       <form className="inline-form" role="search">

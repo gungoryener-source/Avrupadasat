@@ -62,7 +62,8 @@ export async function rotateSupplierToken(
 ): Promise<string | null> {
   const token = randomToken();
   const r = await forTenant(db(), tenantId).supplier.updateMany({
-    where: { id: supplierId },
+    // Katalog tedarikçisinin portal bağlantısı olmaz (tedarikçi panelini kullanır)
+    where: { id: supplierId, vendorId: null },
     data: { portalTokenHash: sha256(token), portalTokenEnc: encryptField(token) },
   });
   if (!r.count) return null;
@@ -206,12 +207,43 @@ export async function shipDropship(
   trackingNo: string,
   adapter?: MarketplaceAdapter,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  const s = await supplierByToken(token);
+  if (!s) return { ok: false, error: "Bağlantı geçersiz" };
+  return shipDropshipAs(s, poId, carrier, trackingNo, adapter);
+}
+
+/**
+ * Katalog tedarikçisi (D2) kendi panelinden kargolar: PO, tedarikçiye bağlı (vendorId) bir
+ * firma tedarikçisine ait olmalı. Başka tedarikçinin PO'su bulunamaz.
+ */
+export async function shipDropshipForVendor(
+  vendorId: string,
+  actorUserId: string,
+  poId: string,
+  carrier: string,
+  trackingNo: string,
+  adapter?: MarketplaceAdapter,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const po = await db().dropshipOrder.findFirst({
+    where: { id: poId, supplier: { vendorId } },
+    include: { supplier: true },
+  });
+  if (!po) return { ok: false, error: "Sipariş bulunamadı veya zaten gönderildi" };
+  return shipDropshipAs(po.supplier, poId, carrier, trackingNo, adapter, actorUserId);
+}
+
+async function shipDropshipAs(
+  s: { id: string; tenantId: string },
+  poId: string,
+  carrier: string,
+  trackingNo: string,
+  adapter?: MarketplaceAdapter,
+  actorUserId: string | null = null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const c = carrier.trim().slice(0, 40);
   const tn = trackingNo.trim();
   if (c.length < 2) return { ok: false, error: "Kargo firmasını yazın" };
   if (!/^[A-Za-z0-9-]{6,40}$/.test(tn)) return { ok: false, error: "Geçersiz takip numarası" };
-  const s = await supplierByToken(token);
-  if (!s) return { ok: false, error: "Bağlantı geçersiz" };
   const now = new Date();
   const done = await db().$transaction(async (tx) => {
     // Kiracı ve tedarikçi kapsamı: başka tedarikçinin PO'su güncellenemez
@@ -235,7 +267,7 @@ export async function shipDropship(
       });
     await audit(
       {
-        actorUserId: null,
+        actorUserId,
         tenantId: s.tenantId,
         action: "order.updated",
         entity: "DropshipOrder",
@@ -314,3 +346,6 @@ export async function remindOverdueDropship(now = new Date()): Promise<number> {
 
 export const portalLink = (appUrl: string, enc: string | null) =>
   enc ? `${appUrl}/tedarikci/${decryptField(enc)}` : null;
+
+/** Tedarikçi paneli için alıcı adresi çözümü (yalnız açık PO'da gösterilir) */
+export const shipToOf = shipTo;

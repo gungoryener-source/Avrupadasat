@@ -175,7 +175,12 @@ export function parseCatalogCsv(rows: string[][]): { products: CsvProduct[]; err
   const errors: CsvError[] = [];
   if (rows.length < 2)
     return { products: [], errors: [{ row: 1, message: "Başlık ve en az bir satır gerekli" }] };
-  const head = rows[0]!.map((h) => h.trim().toLowerCase().replace(/^\uFEFF/, ""));
+  const head = rows[0]!.map((h) =>
+    h
+      .trim()
+      .toLowerCase()
+      .replace(/^\uFEFF/, ""),
+  );
   const missing = [
     "urun_kodu",
     "baslik",
@@ -246,3 +251,63 @@ export function publishProblems(p: {
   if (!p.gpsrResponsible) out.push("GPSR AB sorumlu kişi (AB'de satış için zorunlu)");
   return out;
 }
+
+/* ——— D2: satıcı fiyat kuralı ve kâr hesabı ——— */
+
+export interface PriceRule {
+  /** Toptan (net) üzerine yüzde marj */
+  markupPct: number | null;
+  /** Toptan (net) üzerine sabit marj, cent */
+  markupFixedCents: number | null;
+  /** KDV dahil fiyatı ,99 ile bitir (yukarı yuvarlar) */
+  round99: boolean;
+}
+
+export const DEFAULT_PRICE_RULE: PriceRule = { markupPct: 60, markupFixedCents: 0, round99: true };
+
+/** ,99 ile biten, verilen tutardan küçük olmayan en yakın fiyat (1990 → 1999, 2000 → 2099) */
+export function roundTo99(cents: number): number {
+  return Math.ceil((cents + 1) / 100) * 100 - 1;
+}
+
+/** Toptan fiyat + kural → KDV dahil satış fiyatı (cent) */
+export function sellPriceCents(
+  wholesaleCents: number,
+  rule: PriceRule,
+  vatPct = DE_VAT_PCT,
+): number {
+  const net =
+    wholesaleCents * (1 + Math.max(0, rule.markupPct ?? 0) / 100) +
+    Math.max(0, rule.markupFixedCents ?? 0);
+  const gross = grossOf(Math.round(net), vatPct);
+  return rule.round99 ? roundTo99(gross) : gross;
+}
+
+export interface ProfitInput {
+  sellGrossCents: number;
+  wholesaleCents: number;
+  /** Pazaryeri komisyonu (% , KDV dahil satış fiyatı üzerinden) */
+  feePct: number;
+  /** Satıcının üstlendiği gönderim maliyeti (net, cent) */
+  shippingCents: number;
+  vatPct?: number;
+}
+
+/**
+ * Birim kâr (tahmini): satışın KDV'siz tutarı − komisyon − toptan − gönderim.
+ * Komisyonun KDV'si ve ödeme ücretleri dahil değildir (TODO(verify): vergi danışmanı).
+ */
+export function unitProfit(i: ProfitInput) {
+  const net = netOf(i.sellGrossCents, i.vatPct ?? DE_VAT_PCT);
+  const fee = Math.round((i.sellGrossCents * i.feePct) / 100);
+  const profit = net - fee - i.wholesaleCents - i.shippingCents;
+  return {
+    netCents: net,
+    feeCents: fee,
+    profitCents: profit,
+    marginPct: net > 0 ? Math.round((profit * 1000) / net) / 10 : 0,
+  };
+}
+
+/** Pazaryeri komisyonu varsayılanları (yaklaşık; kategoriye göre değişir) — TODO(verify) güncel tarifeler */
+export const CHANNEL_FEE_PCT = { AMAZON: 15, EBAY: 11, WEBSHOP: 3 } as const;

@@ -497,9 +497,14 @@ model Supplier {
   portalTokenEnc  String?
   createdAt       DateTime @default(now())
 
+  /// Katalog tedarikçisi (D2): satıcı katalogdan ürün ekleyince otomatik oluşur; sipariş tedarikçi paneline düşer
+  vendorId        String?
+  vendor          Vendor?  @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+
   orders DropshipOrder[]
 
   @@index([tenantId])
+  @@unique([tenantId, vendorId])
 }
 
 /// Tedarikçiye giden sipariş (PO): bir pazaryeri siparişinin o tedarikçiye düşen satırları
@@ -556,8 +561,9 @@ model Vendor {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  members  VendorMember[]
-  products CatalogProduct[]
+  members   VendorMember[]
+  products  CatalogProduct[]
+  suppliers Supplier[]
 
   @@index([status, createdAt])
 }
@@ -644,7 +650,8 @@ model CatalogVariant {
   active         Boolean  @default(true)
   updatedAt      DateTime @updatedAt
 
-  product CatalogProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product    CatalogProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stockItems StockItem[]
 
   @@unique([productId, vendorSku])
   @@index([ean])
@@ -766,10 +773,18 @@ model StockItem {
   fulfillmentMode   FulfillmentMode @default(WAREHOUSE)
   supplierId        String?
   supplierSku       String?
+  /// Katalog bağlantısı (D2): stok ve toptan fiyat tedarikçiden otomatik güncellenir
+  catalogVariantId  String?
+  catalogVariant    CatalogVariant? @relation(fields: [catalogVariantId], references: [id], onDelete: SetNull)
+  /// Fiyat kuralı: toptan + %marj + sabit marj (net) → KDV dahil; .99 yuvarlama
+  markupPct         Int?
+  markupFixedCents  Int?
+  priceRound99      Boolean   @default(true)
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@unique([tenantId, sku])
+  @@unique([tenantId, catalogVariantId])
   @@index([tenantId, stockChangedAt])
 }
 

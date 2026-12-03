@@ -990,3 +990,31 @@ fieldset.field legend {
   border-radius: 8px;
   border: 1px solid #e2e8f0;
 }
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+  margin: 12px 0;
+}
+.cat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  text-decoration: none;
+}
+.cat-card:hover {
+  border-color: #94a3b8;
+}
+.cat-card img,
+.cat-noimg {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #f1f5f9;
+}

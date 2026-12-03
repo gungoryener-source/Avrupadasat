@@ -11,10 +11,10 @@ export const metadata: Metadata = {
 
 export default async function VendorLayout({ children }: { children: React.ReactNode }) {
   const s = await requireVendor();
-  const vendor = await db().vendor.findUniqueOrThrow({
-    where: { id: s.vendorId },
-    select: { name: true },
-  });
+  const [vendor, openOrders] = await Promise.all([
+    db().vendor.findUniqueOrThrow({ where: { id: s.vendorId }, select: { name: true } }),
+    db().dropshipOrder.count({ where: { status: "OPEN", supplier: { vendorId: s.vendorId } } }),
+  ]);
   const groups: NavGroup[] = [
     { items: [{ href: "/tedarikci-paneli", label: "Özet", icon: "home", exact: true }] },
     {
@@ -22,6 +22,18 @@ export default async function VendorLayout({ children }: { children: React.React
       items: [
         { href: "/tedarikci-paneli/urunler", label: "Ürünlerim", icon: "box" },
         { href: "/tedarikci-paneli/toplu-yukle", label: "CSV ile yükle", icon: "file" },
+      ],
+    },
+    {
+      title: "Satış",
+      items: [
+        {
+          href: "/tedarikci-paneli/siparisler",
+          label: "Siparişler",
+          icon: "truck",
+          badge: openOrders,
+        },
+        { href: "/tedarikci-paneli/mutabakat", label: "Mutabakat", icon: "receipt" },
       ],
     },
     {

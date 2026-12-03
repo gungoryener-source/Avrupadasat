@@ -219,7 +219,8 @@ async function upgradeDemoFaz4() {
       data: { ibanEnc: encryptField("DE89370400440532013000"), vatFrequency: "MONTHLY" },
     });
   const items = await db().stockItem.findMany({
-    where: { tenantId: t.id },
+    // Katalog bağlantılı (dropship) kartlar tedarikçiden beslenir
+    where: { tenantId: t.id, catalogVariantId: null, fulfillmentMode: "WAREHOUSE" },
     orderBy: { sku: "asc" },
   });
   let n = 0;
