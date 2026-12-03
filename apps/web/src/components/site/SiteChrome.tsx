@@ -13,6 +13,7 @@ export const NAV = [
   { href: "/", label: "Ana Sayfa" },
   { href: "/#hizmetler", label: "Hizmetler" },
   { href: "/#nasil-calisir", label: "Nasıl Çalışır?" },
+  { href: "/dropshipping", label: "Dropshipping" },
   { href: "/fiyatlar", label: "Fiyatlandırma" },
   { href: "/sss", label: "SSS" },
 ] as const;
@@ -74,6 +75,8 @@ export function SiteFooter() {
             <h2 className="site-footer__h">Kurumsal</h2>
             <Link href="/#nasil-calisir">Nasıl çalışır?</Link>
             <Link href="/fiyatlar">Fiyatlandırma</Link>
+            <Link href="/dropshipping">Dropshipping</Link>
+            <Link href="/tedarikci-ol">Tedarikçi olun</Link>
             <Link href="/rehber">Rehberler</Link>
             <Link href="/e-ihracat-destek-rehberi">E-ihracat destekleri</Link>
             <Link href="/sss">Sık sorulan sorular</Link>

@@ -636,3 +636,52 @@ export async function notifyMonthlyReconciliation(now = new Date()): Promise<num
   }
   return sent;
 }
+
+/* ——— D5: ana sayfa / dropshipping vitrini ——— */
+
+export interface ShowcaseItem {
+  id: string;
+  title: string;
+  category: string;
+  hasImage: boolean;
+  rrpCents: number;
+  /** Yalnız giriş yapmış satıcı (müşteri firma) için */
+  wholesaleCents?: number;
+  fromDe: boolean;
+  /** Mağaza açıksa ve ürün mağazadaysa */
+  shopSlug?: string;
+}
+
+/**
+ * Yayındaki son ürünler (tedarikçi yükleyip ekip onayladıkça otomatik). Toptan fiyat yalnız
+ * satıcılara; ziyaretçi yalnız önerilen satış fiyatını görür. Sayılar gerçektir (uydurma yok).
+ */
+export async function showcase(opts: { seller: boolean; shopOpen: boolean; take?: number }) {
+  const where = { ...LIVE } as const;
+  const [rows, products, vendors] = await Promise.all([
+    db().catalogProduct.findMany({
+      where: { ...where, variants: { some: { active: true } } },
+      include: { variants: { where: { active: true }, orderBy: { rrpCents: "asc" }, take: 1 } },
+      orderBy: { approvedAt: "desc" },
+      take: opts.take ?? 8,
+    }),
+    db().catalogProduct.count({ where }),
+    db().vendor.count({
+      where: { status: "APPROVED", products: { some: { status: "APPROVED" } } },
+    }),
+  ]);
+  const items: ShowcaseItem[] = rows.map((p) => {
+    const v = p.variants[0]!;
+    return {
+      id: p.id,
+      title: p.title,
+      category: p.category,
+      hasImage: imagesOf(p).length > 0,
+      rrpCents: v.rrpCents,
+      ...(opts.seller ? { wholesaleCents: v.wholesaleCents } : {}),
+      fromDe: p.shipFromDe && v.stockDe > 0,
+      ...(opts.shopOpen && p.shopEnabled && p.titleDe ? { shopSlug: p.slug } : {}),
+    };
+  });
+  return { items, products, vendors };
+}

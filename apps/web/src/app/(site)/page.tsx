@@ -26,7 +26,9 @@ import {
 import { faqLd, JsonLd } from "@/components/site/JsonLd";
 import { PlanCards, ThirdPartyFees } from "@/components/site/PlanCards";
 import { SitePage } from "@/components/site/SiteChrome";
+import { Showcase } from "@/components/site/Showcase";
 import { StickyCta } from "@/components/site/StickyCta";
+import { dropshipForSellers, dropshipForVendors } from "@/content/dropshipping";
 import { homeFaq, serviceTiles, steps, trustPoints } from "@/content/home";
 import { pageMeta } from "@/lib/seo";
 
@@ -277,6 +279,47 @@ export default function HomePage() {
           </ol>
         </div>
       </section>
+
+      {/* Dropshipping (D5) */}
+      <section className="sec sec--tint" id="dropshipping" aria-labelledby="ds-title">
+        <div className="wrap">
+          <div className="sec__head" data-reveal>
+            <p className="eyebrow">Yeni: Dropshipping</p>
+            <h2 id="ds-title">Stok tutmadan satın, üretimi Avrupa&apos;ya açın</h2>
+            <p className="sec__lead">
+              Türk tedarikçiler ürünlerini kataloğa yükler; Almanya&apos;da satış yapan satıcılar
+              tek tıkla kendi kanallarına ekler. Stok, fiyat, sipariş ve takip numarası otomatik
+              akar.
+            </p>
+          </div>
+          <div className="dz-grid">
+            <div className="dz-card">
+              <h3>Satıcılar için</h3>
+              <ul>
+                {dropshipForSellers.slice(0, 3).map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="dz-card">
+              <h3>Üretici ve tedarikçiler için</h3>
+              <ul>
+                {dropshipForVendors.slice(0, 3).map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <p className="sec__aside">
+            <Link href="/dropshipping">Dropshipping nasıl çalışır?</Link> ·{" "}
+            <Link href="/tedarikci-ol">Tedarikçi olarak başvurun</Link>
+          </p>
+        </div>
+      </section>
+      <Showcase
+        title="Katalogdaki son ürünler"
+        intro="Tedarikçiler ürün yükleyip ekip onayladıkça bu vitrin kendiliğinden güncellenir."
+      />
 
       {/* Fiyatlandırma */}
       <section className="sec sec--tint" id="fiyatlandirma" aria-labelledby="fiyat-title">

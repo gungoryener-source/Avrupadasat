@@ -6,6 +6,8 @@ export const metadata = {
   title: "Produkte aus der Türkei",
   description:
     "Handverlesene Produkte von geprüften Herstellern aus der Türkei – Versand innerhalb Deutschlands.",
+  alternates: { canonical: "/shop" },
+  openGraph: { url: "/shop", locale: "de_DE", type: "website" },
 };
 
 export default async function ShopHome({

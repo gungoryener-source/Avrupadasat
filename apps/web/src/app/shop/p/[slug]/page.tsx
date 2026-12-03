@@ -12,7 +12,15 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const p = await shopProduct((await params).slug);
   if (!p) return { title: "Nicht gefunden" };
-  return { title: p.titleDe!, description: p.descriptionDe!.slice(0, 155) };
+  const path = `/shop/p/${p.slug}`;
+  const desc = p.descriptionDe!.slice(0, 155);
+  return {
+    title: p.titleDe!,
+    description:
+      desc.length >= 40 ? desc : `${p.titleDe} – ${desc} Versand innerhalb Deutschlands.`,
+    alternates: { canonical: path },
+    openGraph: { url: path, locale: "de_DE", type: "website", title: p.titleDe! },
+  };
 }
 
 export default async function ShopProduct({ params }: { params: Promise<{ slug: string }> }) {

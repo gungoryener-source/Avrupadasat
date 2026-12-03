@@ -2682,3 +2682,66 @@
 .contact-list dd {
   margin: 0;
 }
+
+/* Dropship vitrini (D5) */
+.site .showcase {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 18px;
+  margin-top: 24px;
+}
+.site .showcase__card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid var(--line, #e5e8ef);
+  border-radius: 14px;
+  padding: 12px;
+}
+.site .showcase__card img,
+.site .showcase__noimg {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 10px;
+  background: #f1f5f9;
+}
+.site .showcase__card small {
+  color: var(--mute, #5b6478);
+}
+.site .showcase__ws {
+  font-weight: 700;
+}
+.site .showcase__lock {
+  color: var(--mute, #5b6478);
+  font-size: 13px;
+}
+.site .showcase__tag {
+  align-self: flex-start;
+  font-size: 12px;
+  background: #eef4ff;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.site .showcase__links {
+  display: flex;
+  gap: 12px;
+  margin-top: auto;
+  font-weight: 600;
+}
+.site .dz-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+  margin-top: 20px;
+}
+.site .dz-card {
+  background: #fff;
+  border: 1px solid var(--line, #e5e8ef);
+  border-radius: 16px;
+  padding: 22px;
+}
+.site .dz-card ul {
+  padding-left: 18px;
+}

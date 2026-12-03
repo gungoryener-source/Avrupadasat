@@ -11,10 +11,17 @@ import {
   widerrufsbelehrung,
 } from "@avrupadasat/core/shop-legal";
 
-const PAGES: Record<string, { title: string; body: () => LegalSection[] }> = {
-  agb: { title: "Allgemeine Geschäftsbedingungen", body: () => agb(company()) },
+const PAGES: Record<string, { title: string; description: string; body: () => LegalSection[] }> = {
+  agb: {
+    title: "Allgemeine Geschäftsbedingungen",
+    description:
+      "Allgemeine Geschäftsbedingungen für Bestellungen im Shop: Vertragsschluss, Preise, Lieferung, Zahlung.",
+    body: () => agb(company()),
+  },
   widerruf: {
     title: "Widerrufsbelehrung",
+    description:
+      "Widerrufsbelehrung und Muster-Widerrufsformular: 14 Tage Widerrufsrecht für Verbraucher.",
     body: () => [
       ...widerrufsbelehrung(company()),
       { h: "Muster-Widerrufsformular", p: musterWiderrufsformular(company()) },
@@ -22,9 +29,16 @@ const PAGES: Record<string, { title: string; body: () => LegalSection[] }> = {
   },
   datenschutz: {
     title: "Datenschutzhinweise für den Shop",
+    description:
+      "Wie wir Ihre Daten bei Bestellungen im Shop verarbeiten und welche Rechte Sie haben.",
     body: () => datenschutzShop(company()),
   },
-  versand: { title: "Versand und Zahlung", body: () => versandUndZahlung() },
+  versand: {
+    title: "Versand und Zahlung",
+    description:
+      "Versandkosten, Lieferzeiten und Zahlungsarten für Bestellungen im Shop innerhalb Deutschlands.",
+    body: () => versandUndZahlung(),
+  },
 };
 
 export function generateStaticParams() {
@@ -32,7 +46,15 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ legal: string }> }) {
-  return { title: PAGES[(await params).legal]?.title ?? "Nicht gefunden" };
+  const legal = (await params).legal;
+  const p = PAGES[legal];
+  if (!p) return { title: "Nicht gefunden" };
+  return {
+    title: p.title,
+    description: p.description,
+    alternates: { canonical: `/shop/${legal}` },
+    openGraph: { url: `/shop/${legal}`, locale: "de_DE", type: "website" },
+  };
 }
 
 export default async function ShopLegal({ params }: { params: Promise<{ legal: string }> }) {
