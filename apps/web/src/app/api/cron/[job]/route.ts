@@ -2,6 +2,7 @@ import { encryptLegacyInvoices, monthlyDraftRun, snapshotStorage } from "@/serve
 import { importChannelReturns, retryTrackingPushes, runChannelStock } from "@/server/channel-sync";
 import { notifyMonthlyReconciliation } from "@/server/catalog-seller";
 import { db } from "@/server/db";
+import { routeDePurchaseOrders, syncStockDe } from "@/server/vendor-warehouse";
 import { runDunning, syncSubscriptions } from "@/server/subscriptions";
 import { rescanReturnPhotos } from "@/server/returns";
 import { rescanPending } from "@/server/documents";
@@ -78,8 +79,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ job: st
           error: (e as Error).message.slice(0, 200),
         }))),
       });
+    // D3: tedarikçi depo stoğu → katalog, bekleyen DE yönlendirmeleri
+    const de = { routed: await routeDePurchaseOrders(), stockDe: await syncStockDe() };
     return Response.json({
       results,
+      de,
       stock: await runChannelStock(now),
       tracking: await retryTrackingPushes(now),
       returns,

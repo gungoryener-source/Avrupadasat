@@ -250,6 +250,7 @@ export async function syncOrders(
       nextAttemptAt: null,
     },
   });
+  await routeDe();
   return { ok: true, imported, held };
 }
 
@@ -422,7 +423,39 @@ export async function createManualOrder(
     entityId: o.id,
     meta: { created: "MANUAL", held: r === "held" },
   });
+  await routeDe();
   return { ok: true, orderId: o.id, held: r === "held" };
+}
+
+/**
+ * D3: tedarikçi depo hesabında karşılama siparişi (katalog PO'su Almanya deposundan gönderilir).
+ * Satış kilidi uygulanmaz (müşteri firması değil); stok ayrılır, depo iş emri açılır.
+ */
+export async function createWarehouseOrder(
+  tenantId: string,
+  externalId: string,
+  buyer: { name: string; street: string; zip: string; city: string; country: string },
+  lines: { sku: string; quantity: number; priceCents: number }[],
+) {
+  const r = await importOne(tenantId, "MANUAL", {
+    externalId,
+    orderedAt: new Date(),
+    buyer,
+    lines,
+  });
+  const o = await forTenant(db(), tenantId).order.findFirst({
+    where: { channel: "MANUAL", externalId },
+    select: { id: true },
+  });
+  return { result: r, orderId: o?.id ?? null };
+}
+
+/** D3: Almanya deposu yolundaki katalog PO'ları için depo siparişi (işlem dışında) */
+async function routeDe() {
+  const { routeDePurchaseOrders } = await import("./vendor-warehouse");
+  await routeDePurchaseOrders().catch((e: unknown) =>
+    console.error("[dropship] DE yönlendirme", (e as Error).message),
+  );
 }
 
 /** Beklemedeki siparişi stok geldikten sonra yeniden dener */
@@ -450,6 +483,7 @@ export async function retryHeld(tenantId: string, orderId: string): Promise<OpRe
         await tx.workOrder.create({ data: { tenantId, orderId: o.id, type: "PICK_PACK" } });
       if (bySupplier.size) await createDropshipOrders(tx, tenantId, o.id, bySupplier);
     });
+    await routeDe();
     return { ok: true };
   } catch (e) {
     if (e instanceof HoldError) return { ok: false, reason: "Stok hâlâ yetersiz" };
@@ -573,6 +607,11 @@ export async function shipOrder(
           meta: { trackingPushFailed: (e as Error).message.slice(0, 200) },
         });
       });
+  }
+  // D3: tedarikçi depo hesabında katalog PO'sunun karşılama siparişi → PO kapanır, satıcıya iletilir
+  if (o.channel === "MANUAL" && o.externalId.startsWith("DS-")) {
+    const { completeWarehousePo } = await import("./dropship");
+    await completeWarehousePo(o.id, carrier, trackingNo, actorUserId);
   }
   return { ok: true };
 }

@@ -47,6 +47,7 @@ export default async function CompanyOps({
   const page = pageNum(q.sayfa);
   const size = 25;
   const where: Prisma.TenantWhereInput = {
+    vendorId: null,
     ...(isExternal(s.actor.role) ? { id: { in: [...(s.actor.partnerTenantIds ?? [])] } } : {}),
     ...(q.durum === "sorun"
       ? { registration: { some: { status: "SORUN" } } }

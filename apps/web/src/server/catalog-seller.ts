@@ -6,7 +6,12 @@
  *   (stok değişimi veritabanı tetikleyicisiyle kanallara gider)
  * - Tedarikçi siparişleri (tedarikçi panelinden kargolama) ve aylık mutabakat (yalnız kayıt)
  */
-import { DEFAULT_PRICE_RULE, type PriceRule, sellPriceCents } from "@avrupadasat/core/catalog";
+import {
+  chooseRoute,
+  DEFAULT_PRICE_RULE,
+  type PriceRule,
+  sellPriceCents,
+} from "@avrupadasat/core/catalog";
 import { customsNotice } from "@avrupadasat/core/dropship";
 import type { Prisma } from "@avrupadasat/db";
 import { audit } from "./audit";
@@ -123,13 +128,25 @@ export async function catalogProductForSeller(tenantId: string, productId: strin
  */
 function sellable(v: {
   stock: number;
+  stockDe: number;
   active: boolean;
-  product: { status: string; approvedAt: Date | null; vendor: { status: string } };
+  product: {
+    status: string;
+    approvedAt: Date | null;
+    shipFromTr: boolean;
+    shipFromDe: boolean;
+    vendor: { status: string };
+  };
 }) {
   const live =
     v.product.status === "APPROVED" ||
     (v.product.status === "PENDING" && v.product.approvedAt !== null);
-  return v.active && live && v.product.vendor.status === "APPROVED" ? Math.max(0, v.stock) : 0;
+  if (!v.active || !live || v.product.vendor.status !== "APPROVED") return 0;
+  // D3: Türkiye stoğu + Almanya deposu stoğu (gönderim yeri açık olanlar)
+  return (
+    (v.product.shipFromTr ? Math.max(0, v.stock) : 0) +
+    (v.product.shipFromDe ? Math.max(0, v.stockDe) : 0)
+  );
 }
 
 /** Tenant için katalog tedarikçisini bulur veya oluşturur (portal bağlantısı yok; tedarikçi paneli kullanılır) */
@@ -324,7 +341,15 @@ export async function syncCatalogLinks(
       stockItems: { some: {} },
     },
     include: {
-      product: { select: { status: true, approvedAt: true, vendor: { select: { status: true } } } },
+      product: {
+        select: {
+          status: true,
+          approvedAt: true,
+          shipFromTr: true,
+          shipFromDe: true,
+          vendor: { select: { status: true } },
+        },
+      },
       stockItems: true,
     },
   });
@@ -360,6 +385,7 @@ export async function onVendorPurchaseOrder(
   tenantId: string,
   vendorId: string,
   lines: { sku: string; quantity: number }[],
+  poId?: string,
 ) {
   const items = await tx.stockItem.findMany({
     where: { tenantId, sku: { in: lines.map((l) => l.sku) }, catalogVariantId: { not: null } },
@@ -370,17 +396,39 @@ export async function onVendorPurchaseOrder(
     const vid = items.find((i) => i.sku === l.sku)?.catalogVariantId;
     if (vid) byVariant.set(vid, (byVariant.get(vid) ?? 0) + l.quantity);
   }
-  for (const [id, q] of byVariant)
-    await tx.catalogVariant.updateMany({
-      where: { id, product: { vendorId } },
-      data: { stock: { decrement: q } },
-    });
-  // Eksiye düşmesin (eşzamanlı siparişte tedarikçi panelinde negatif görünmez)
-  await tx.catalogVariant.updateMany({
-    where: { id: { in: [...byVariant.keys()] }, stock: { lt: 0 } },
-    data: { stock: 0 },
+  const variants = await tx.catalogVariant.findMany({
+    where: { id: { in: [...byVariant.keys()] }, product: { vendorId } },
+    include: { product: { select: { shipFromTr: true, shipFromDe: true } } },
   });
+  // D3: tümü Almanya stoğundan karşılanırsa depo yolu, değilse Türkiye
+  const route = chooseRoute(
+    variants.map((v) => ({
+      quantity: byVariant.get(v.id) ?? 0,
+      shipFromTr: v.product.shipFromTr,
+      shipFromDe: v.product.shipFromDe,
+      stock: v.stock,
+      stockDe: v.stockDe,
+    })),
+  );
+  for (const v of variants) {
+    const q = byVariant.get(v.id) ?? 0;
+    await tx.catalogVariant.update({
+      where: { id: v.id },
+      data:
+        route === "DE"
+          ? { stockDe: Math.max(0, v.stockDe - q) }
+          : { stock: Math.max(0, v.stock - q) },
+    });
+  }
+  if (poId && route === "DE")
+    await tx.dropshipOrder.update({
+      where: { id: poId },
+      // Depo 1 iş günü içinde kargolar
+      data: { route: "DE", dueBy: new Date(Date.now() + 86_400_000) },
+    });
   if (byVariant.size) await syncCatalogLinks({ variantIds: [...byVariant.keys()] }, tx);
+  // Almanya deposundan gidecek siparişte tedarikçinin yapacağı iş yok
+  if (route === "DE") return;
   const members = await tx.vendorMember.findMany({ where: { vendorId }, select: { userId: true } });
   await notifyUsers(
     members.map((m) => m.userId),
@@ -446,7 +494,9 @@ export async function vendorOrders(vendorId: string, tab: "open" | "shipped") {
         priceCents: number;
       }[],
       valueCents: p.valueCents,
-      shipTo: p.status === "OPEN" ? shipToOf(o.shipToEnc) : null,
+      route: p.route as "TR" | "DE",
+      // Adres yalnız tedarikçinin kendisi göndereceği açık siparişte (DE yolunda depo gönderir)
+      shipTo: p.status === "OPEN" && p.route === "TR" ? shipToOf(o.shipToEnc) : null,
       // Gümrük eşiği gönderinin alıcıya satış değerine göre; tutarın kendisi tedarikçiye gösterilmez
       customs: customsNotice(
         o.lines

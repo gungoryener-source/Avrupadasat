@@ -59,7 +59,7 @@ export async function createDropshipOrders<
       },
     });
     // Katalog tedarikçisi: stok düşer, bağlı kartlar güncellenir, tedarikçi paneline bildirim
-    if (sup.vendorId) await onVendorPurchaseOrder(tx, tenantId, sup.vendorId, lines);
+    if (sup.vendorId) await onVendorPurchaseOrder(tx, tenantId, sup.vendorId, lines, po.id);
     else if (sup.portalTokenEnc)
       await emit(
         tx,

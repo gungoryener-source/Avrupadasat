@@ -168,3 +168,24 @@ describe("satıcı fiyat kuralı", () => {
     expect(r).toMatchObject({ netCents: 1000, feeCents: 179, profitCents: 121 });
   });
 });
+
+describe("gönderim yolu ve tahmin (D3)", () => {
+  it("tüm satırlar DE stoğundan karşılanırsa DE", async () => {
+    const { chooseRoute } = await import("./catalog");
+    const l = { quantity: 2, shipFromTr: true, shipFromDe: true, stock: 10, stockDe: 5 };
+    expect(chooseRoute([l])).toBe("DE");
+    expect(chooseRoute([l, { ...l, stockDe: 1 }])).toBe("TR");
+    expect(chooseRoute([{ ...l, shipFromDe: false }])).toBe("TR");
+  });
+  it("süre ve maliyet tahmini; ağır pakete kg başı ek", async () => {
+    const { deliveryEstimate } = await import("./catalog");
+    const { dropshipShippingEstimate } = await import("./pricing");
+    expect(deliveryEstimate("DE", 3, 500, dropshipShippingEstimate)).toMatchObject({
+      minDays: 2,
+      maxDays: 4,
+    });
+    const tr = deliveryEstimate("TR", 2, 3500, dropshipShippingEstimate);
+    expect(tr.minDays).toBe(6);
+    expect(tr.minCents).toBe(800 + 2 * 300);
+  });
+});

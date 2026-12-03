@@ -229,6 +229,7 @@ export async function withdrawCancellation(
 /** Günlük: ileri tarihli değişiklik ve fesihler yürürlüğe girer (Tenant.packageCode eşitlenir) */
 export async function syncSubscriptions(now = new Date()) {
   const tenants = await db().tenant.findMany({
+    where: { vendorId: null },
     select: { id: true, packageCode: true, subscriptions: true },
   });
   let changed = 0;

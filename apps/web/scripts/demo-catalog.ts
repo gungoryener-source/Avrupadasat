@@ -9,6 +9,7 @@ import { addToStore } from "../src/server/catalog-seller";
 import { db } from "../src/server/db";
 import { DEMO_ACCOUNTS } from "../src/server/demo-accounts";
 import { hashPassword } from "../src/server/password";
+import { syncStockDe, ensureVendorWarehouse } from "../src/server/vendor-warehouse";
 import { setVendorStatus } from "../src/server/vendors";
 
 /** Tek renkli PNG (yer tutucu ürün görseli) */
@@ -147,6 +148,13 @@ export async function seedCatalogDemo(cred: { password: string; secret: string }
     await submitProduct(actor, r.id);
     await reviewProduct(r.id, "APPROVE", null, admin.id);
   }
+  // Almanya deposu: kilimden 8 adet depoda (demo; mal kabul akışı yerine doğrudan sayım)
+  const wh = await ensureVendorWarehouse(v.id, admin.id);
+  await db().stockItem.updateMany({
+    where: { tenantId: wh, sku: { in: ["DH-KLM-120", "DH-KLM-120-L"] } },
+    data: { quantity: 8 },
+  });
+  await syncStockDe(v.id);
   // Demo satıcı (Yıldız Tekstil) peştemali mağazasına eklemiş olsun
   const t = await db().tenant.findUnique({ where: { slug: "yildiz-tekstil" } });
   const pst = await db().catalogVariant.findFirst({ where: { vendorSku: "DH-PST-01" } });

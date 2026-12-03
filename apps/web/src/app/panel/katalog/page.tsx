@@ -88,7 +88,9 @@ export default async function SellerCatalog({
               )}
               <span>
                 {p.shipFromTr && <span className="tag">TR&apos;den</span>}{" "}
-                {p.shipFromDe && <span className="tag blue">DE depo</span>}{" "}
+                {p.shipFromDe && p.variants.some((v) => v.stockDe > 0) && (
+                  <span className="tag blue">DE depoda · 1–3 gün</span>
+                )}{" "}
                 {p.linked && <span className="tag ok">Mağazada</span>}
               </span>
             </Link>

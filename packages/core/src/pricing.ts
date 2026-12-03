@@ -219,3 +219,15 @@ export function formatEur(cents: number, opts: { decimals?: boolean } = {}): str
   }).format(Math.abs(cents) / 100);
   return `${cents < 0 ? "-" : ""}€${n}`;
 }
+
+/**
+ * D3 — Dropship gönderim TAHMİNLERİ (katalogda satıcıya gösterilir; fiyat taahhüdü değildir).
+ * Tutarlar net cent, alıcıya tek paket (≤ 2 kg). Süreler iş günü (hazırlık süresi hariç).
+ * TODO(verify): kargo firması anlaşmaları (TR→DE ekspres/posta, DE yurt içi) ile kesinleştirilecek.
+ */
+export const dropshipShippingEstimate = {
+  /** Tedarikçi Türkiye'den doğrudan alıcıya (posta/ekspres, gümrük dahil değil) */
+  TR: { minCents: 800, maxCents: 1_500, minDays: 4, maxDays: 8, extraPerKgCents: 300 },
+  /** Almanya deposundan (DE yurt içi paket + depo toplama/paketleme) */
+  DE: { minCents: 450, maxCents: 650, minDays: 1, maxDays: 3, extraPerKgCents: 50 },
+} as const;

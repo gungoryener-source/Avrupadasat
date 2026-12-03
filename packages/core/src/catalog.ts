@@ -311,3 +311,53 @@ export function unitProfit(i: ProfitInput) {
 
 /** Pazaryeri komisyonu varsayılanları (yaklaşık; kategoriye göre değişir) — TODO(verify) güncel tarifeler */
 export const CHANNEL_FEE_PCT = { AMAZON: 15, EBAY: 11, WEBSHOP: 3 } as const;
+
+/* ——— D3: gönderim yeri, süre ve maliyet tahmini ——— */
+
+export type ShipRoute = "TR" | "DE";
+
+/**
+ * Siparişin yolu: tüm satırlar Almanya stoğundan karşılanabiliyorsa DE (hızlı), değilse
+ * Türkiye'den gönderim mümkünse TR; ikisi de yoksa DE stoğu kısmen yetse de TR'ye düşer
+ * (tedarikçi kalan stoğu Türkiye'den tamamlar).
+ */
+export function chooseRoute(
+  lines: {
+    quantity: number;
+    shipFromTr: boolean;
+    shipFromDe: boolean;
+    stock: number;
+    stockDe: number;
+  }[],
+): ShipRoute {
+  if (lines.length && lines.every((l) => l.shipFromDe && l.stockDe >= l.quantity)) return "DE";
+  return "TR";
+}
+
+/** Satıcıya gösterilen tahmini teslim süresi ve gönderim maliyeti (hazırlık süresi dahil) */
+export function deliveryEstimate(
+  route: ShipRoute,
+  handlingDays: number,
+  weightGrams: number,
+  table: Record<
+    ShipRoute,
+    {
+      minCents: number;
+      maxCents: number;
+      minDays: number;
+      maxDays: number;
+      extraPerKgCents: number;
+    }
+  >,
+) {
+  const t = table[route];
+  const extraKg = Math.max(0, Math.ceil((weightGrams - 2000) / 1000));
+  // Almanya deposundan gönderimde hazırlık depoda (1 iş günü); tedarikçinin süresi geçerli değil
+  const prep = route === "DE" ? 1 : handlingDays;
+  return {
+    minDays: prep + t.minDays,
+    maxDays: prep + t.maxDays,
+    minCents: t.minCents + extraKg * t.extraPerKgCents,
+    maxCents: t.maxCents + extraKg * t.extraPerKgCents,
+  };
+}

@@ -126,6 +126,10 @@ model Tenant {
   registeredAt     DateTime?
   /// [{ name, role }]
   representatives  Json         @default("[]")
+  /// D3: dropship tedarikçisinin Almanya deposu hesabı (müşteri firması değildir; faturalama,
+  /// kuruluş ve vergi işleri bu hesaplara uygulanmaz)
+  vendorId         String?      @unique
+  vendor           Vendor?      @relation("VendorWarehouse", fields: [vendorId], references: [id], onDelete: SetNull)
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
@@ -524,6 +528,9 @@ model DropshipOrder {
   trackingPushedAt  DateTime?
   trackingPushError String?
   remindedAt  DateTime?
+  /// D3: "TR" tedarikçi Türkiye'den gönderir; "DE" Almanya deposundan (tedarikçi depo hesabında sipariş)
+  route            String  @default("TR")
+  warehouseOrderId String?
   createdAt   DateTime       @default(now())
 
   supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
@@ -531,6 +538,7 @@ model DropshipOrder {
   @@unique([orderId, supplierId])
   @@index([tenantId, status, dueBy])
   @@index([supplierId, status])
+  @@index([route, warehouseOrderId])
 }
 
 enum VendorStatus {
@@ -564,6 +572,7 @@ model Vendor {
   members   VendorMember[]
   products  CatalogProduct[]
   suppliers Supplier[]
+  warehouse Tenant?        @relation("VendorWarehouse")
 
   @@index([status, createdAt])
 }

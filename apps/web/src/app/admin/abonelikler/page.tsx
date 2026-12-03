@@ -88,6 +88,7 @@ export default async function Subscriptions({
   const page = pageNum(q.sayfa);
   const size = 25;
   const where: Prisma.TenantWhereInput = {
+    vendorId: null,
     ...(q.paket === "yok"
       ? { packageCode: null }
       : q.paket && q.paket in PACKAGE_LABEL

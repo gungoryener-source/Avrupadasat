@@ -333,6 +333,15 @@ export async function receiveShipment(
       tx,
     );
   });
+  // D3: tedarikçi depo hesabında mal kabul → katalogdaki Almanya stoğu hemen güncellenir
+  const owner = await db().tenant.findUnique({
+    where: { id: tenantId },
+    select: { vendorId: true },
+  });
+  if (owner?.vendorId) {
+    const { syncStockDe } = await import("./vendor-warehouse");
+    await syncStockDe(owner.vendorId);
+  }
 }
 
 /** Katalog içe aktarma (müşteri): sku, ad, ean — miktarlara dokunmaz */

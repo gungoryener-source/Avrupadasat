@@ -225,7 +225,8 @@ export async function shipDropshipForVendor(
   adapter?: MarketplaceAdapter,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const po = await db().dropshipOrder.findFirst({
-    where: { id: poId, supplier: { vendorId } },
+    // DE yolundaki PO'yu depo kargolar; tedarikçi kapatamaz
+    where: { id: poId, supplier: { vendorId }, route: "TR" },
     include: { supplier: true },
   });
   if (!po) return { ok: false, error: "Sipariş bulunamadı veya zaten gönderildi" };
@@ -349,3 +350,21 @@ export const portalLink = (appUrl: string, enc: string | null) =>
 
 /** Tedarikçi paneli için alıcı adresi çözümü (yalnız açık PO'da gösterilir) */
 export const shipToOf = shipTo;
+
+/**
+ * D3: Tedarikçi depo hesabındaki karşılama siparişi kargolandı → bağlı katalog PO'su kapanır,
+ * takip numarası satıcının siparişine ve kanalına gider.
+ */
+export async function completeWarehousePo(
+  warehouseOrderId: string,
+  carrier: string,
+  trackingNo: string,
+  actorUserId: string,
+) {
+  const po = await db().dropshipOrder.findFirst({
+    where: { warehouseOrderId, route: "DE", status: "OPEN" },
+    include: { supplier: true },
+  });
+  if (!po) return null;
+  return shipDropshipAs(po.supplier, po.id, carrier, trackingNo, undefined, actorUserId);
+}

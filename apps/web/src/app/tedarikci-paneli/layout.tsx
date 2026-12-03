@@ -22,6 +22,7 @@ export default async function VendorLayout({ children }: { children: React.React
       items: [
         { href: "/tedarikci-paneli/urunler", label: "Ürünlerim", icon: "box" },
         { href: "/tedarikci-paneli/toplu-yukle", label: "CSV ile yükle", icon: "file" },
+        { href: "/tedarikci-paneli/almanya-deposu", label: "Almanya deposu", icon: "building" },
       ],
     },
     {

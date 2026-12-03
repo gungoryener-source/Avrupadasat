@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CATEGORY_LABEL, type ProductCategory } from "@avrupadasat/core/categories";
-import { formatEur } from "@avrupadasat/core/pricing";
+import { deliveryEstimate } from "@avrupadasat/core/catalog";
+import { dropshipShippingEstimate, formatEur } from "@avrupadasat/core/pricing";
 import { imagesOf } from "@/server/catalog";
 import { catalogProductForSeller } from "@/server/catalog-seller";
 import { requireClient } from "@/server/session";
@@ -63,6 +64,53 @@ export default async function SellerCatalogProduct({
         )}
       </section>
       <section className="card">
+        <h2>Gönderim ve teslim (tahmini)</h2>
+        <table className="tbl">
+          <thead>
+            <tr>
+              <th>Gönderim yeri</th>
+              <th>Stok</th>
+              <th>Alıcıya teslim</th>
+              <th>Gönderim maliyeti (paket, net)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(["DE", "TR"] as const)
+              .filter((r) => (r === "DE" ? p.shipFromDe : p.shipFromTr))
+              .map((r) => {
+                const e = deliveryEstimate(
+                  r,
+                  p.handlingDays,
+                  p.variants[0]?.weightGrams ?? 1000,
+                  dropshipShippingEstimate,
+                );
+                const stock = p.variants.reduce(
+                  (a, v) => a + (r === "DE" ? v.stockDe : v.stock),
+                  0,
+                );
+                return (
+                  <tr key={r}>
+                    <td>{r === "DE" ? "Almanya deposu" : "Türkiye'den doğrudan"}</td>
+                    <td>{stock}</td>
+                    <td>
+                      {e.minDays}–{e.maxDays} iş günü
+                    </td>
+                    <td>
+                      {formatEur(e.minCents, { decimals: true })}–
+                      {formatEur(e.maxCents, { decimals: true })}
+                    </td>
+                  </tr>
+                );
+              })}
+          </tbody>
+        </table>
+        <p className="muted">
+          Sipariş, tüm ürünler Almanya deposunda varsa oradan, yoksa Türkiye&apos;den gönderilir.
+          Türkiye&apos;den gönderimde AB&apos;ye girişte gümrük ve ithalat KDV&apos;si
+          uygulanabilir. Süre ve maliyetler tahminidir (kargo anlaşmalarıyla kesinleşir).
+        </p>
+      </section>
+      <section className="card">
         <h2>Mağazama ekle ve kâr hesabı</h2>
         <AddToStore
           productId={p.id}
@@ -71,7 +119,7 @@ export default async function SellerCatalogProduct({
             label: v.optionLabel ? `${v.optionLabel} (${v.vendorSku})` : v.vendorSku,
             wholesaleCents: v.wholesaleCents,
             rrpCents: v.rrpCents,
-            stock: v.stock,
+            stock: (p.shipFromTr ? v.stock : 0) + (p.shipFromDe ? v.stockDe : 0),
             linked: v.stockItems.length > 0,
           }))}
         />

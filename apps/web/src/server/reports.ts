@@ -86,7 +86,11 @@ export async function financeReport(actor: Actor, now = new Date()): Promise<Fin
   const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
   const [tenants, invoices] = await Promise.all([
     db().tenant.findMany({
-      where: { ...(ids ? { id: { in: ids } } : {}), status: { in: ["ACTIVE", "ONBOARDING"] } },
+      where: {
+        ...(ids ? { id: { in: ids } } : {}),
+        status: { in: ["ACTIVE", "ONBOARDING"] },
+        vendorId: null,
+      },
       select: { id: true, name: true, packageCode: true, palletsInUse: true },
     }),
     db().invoice.findMany({

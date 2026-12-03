@@ -321,7 +321,8 @@ export async function markPaid(invoiceId: string, actorUserId: string) {
 export async function monthlyDraftRun(now = new Date()) {
   const period = previousPeriod(now);
   const tenants = await db().tenant.findMany({
-    where: { status: { in: ["ACTIVE", "ONBOARDING"] } },
+    // Tedarikçi depo hesapları müşteri değildir. TODO(verify): tedarikçi depo ücretlendirmesi belirlenecek
+    where: { status: { in: ["ACTIVE", "ONBOARDING"] }, vendorId: null },
     select: { id: true, name: true },
   });
   let drafted = 0;

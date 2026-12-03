@@ -21,7 +21,7 @@ async function draftAllAction(fd: FormData) {
   const s = await requireStaff("invoice.write");
   const p = period.parse(fd.get("period"));
   const tenants = await db().tenant.findMany({
-    where: { status: { in: ["ACTIVE", "ONBOARDING"] } },
+    where: { status: { in: ["ACTIVE", "ONBOARDING"] }, vendorId: null },
     select: { id: true },
   });
   for (const t of tenants) await draftInvoice(t.id, p, s.userId);

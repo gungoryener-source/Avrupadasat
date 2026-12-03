@@ -81,7 +81,12 @@ export default async function VendorOrders({
             </p>
           )}
           <p className="muted">{o.customs}</p>
-          {o.status === "OPEN" ? (
+          {o.status === "OPEN" && o.route === "DE" ? (
+            <p className="alert-info">
+              Almanya deposundan gönderilecek: depo hazırlayıp kargolar, sizin işlem yapmanız
+              gerekmez. Stoğunuzdan düşüldü.
+            </p>
+          ) : o.status === "OPEN" ? (
             <VendorShipForm id={o.id} />
           ) : (
             <p>

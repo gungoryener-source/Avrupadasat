@@ -21,6 +21,7 @@ export default async function VendorDetail({
   const v = await db().vendor.findUnique({
     where: { id: (await params).id },
     include: {
+      warehouse: { select: { id: true } },
       members: {
         include: {
           user: {
@@ -89,6 +90,16 @@ export default async function VendorDetail({
             <dt>Başvuru</dt>
             <dd>{fmtDate(v.createdAt, true)}</dd>
           </dl>
+          <p>
+            Almanya deposu:{" "}
+            {v.warehouse ? (
+              <Link href={`/admin/musteriler/${v.warehouse.id}`}>
+                depo hesabı (stok, sevkiyat, AB sorumlu kişi)
+              </Link>
+            ) : (
+              "açılmadı"
+            )}
+          </p>
           <h3>Kullanıcılar</h3>
           <ul>
             {v.members.map((m) => (
