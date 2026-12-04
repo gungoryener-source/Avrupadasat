@@ -40,6 +40,10 @@ RUN --mount=type=secret,id=ca,required=false \
     if [ -f /run/secrets/ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/ca; fi; \
     pnpm --filter @avrupadasat/web build && pnpm --filter @avrupadasat/worker build
 
+# --- tools: tek seferlik betikler (demo verisi vb.); tam kaynak + bağımlılıklar ---
+FROM build AS tools
+CMD ["pnpm", "--filter", "@avrupadasat/web", "exec", "tsx", "scripts/demo-data.ts"]
+
 # --- web ---
 FROM ${NODE_IMAGE} AS web
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Avrupadasat — tek sunucu kurulumu / güncellemesi (Ubuntu + Docker).
+# Kullanım (depo kökünde):  sudo bash deploy/vps/setup.sh [alan-adı]
+#   alan adı verilmezse geçici test adresi kullanılır: <ip-tireli>.sslip.io
+#   DEMO=0 ile demo verisi yüklenmez ve demo modu kapalı kurulur.
+set -euo pipefail
+cd "$(dirname "$0")"
+ENVF=.env.production
+DEMO="${DEMO:-1}"
+
+IP=$(curl -fsS4 https://api.ipify.org || hostname -I | awk '{print $1}')
+HOST="${1:-${IP//./-}.sslip.io}"
+rnd() { openssl rand -base64 "$1" | tr -d '\n'; }
+b32() { head -c 20 /dev/urandom | base32 | tr -d '=\n'; }
+
+if [ ! -f "$ENVF" ]; then
+  echo "• $ENVF oluşturuluyor (gizli değerler rastgele)"
+  PG=$(openssl rand -hex 24)
+  cat > "$ENVF" <<ENV
+SITE_HOST=$HOST
+SITE_URL=https://$HOST
+POSTGRES_PASSWORD=$PG
+DATABASE_URL=postgresql://avrupadasat:$PG@db:5432/avrupadasat?schema=public
+AUTH_SECRET=$(rnd 48)
+FIELD_ENCRYPTION_KEY=$(rnd 32)
+CRON_SECRET=$(openssl rand -hex 32)
+STORAGE_DRIVER=local
+SCAN_REQUIRED=0
+INTEGRATIONS_MODE=mock
+STORE_ENABLED=$([ "$DEMO" = 1 ] && echo 1 || echo 0)
+DEMO_ENVIRONMENT=$([ "$DEMO" = 1 ] && echo 1 || echo "")
+DEMO_PASSWORD=$([ "$DEMO" = 1 ] && echo "Demo-$(openssl rand -hex 4)" || echo "")
+DEMO_ADMIN_TOTP=$([ "$DEMO" = 1 ] && b32 || echo "")
+DEMO_OWNER_TOTP=$([ "$DEMO" = 1 ] && b32 || echo "")
+ENV
+  chmod 600 "$ENVF"
+fi
+set -a; . "./$ENVF"; set +a
+
+echo "• Güvenlik duvarı: 22, 80, 443"
+if command -v ufw >/dev/null; then ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw --force enable >/dev/null || true; fi
+
+echo "• İmajlar derleniyor (ilk seferde 10–20 dk)"
+docker compose build migrate web worker $([ "$DEMO" = 1 ] && echo seed)
+docker compose up -d db
+docker compose run --rm migrate
+[ "$DEMO" = 1 ] && docker compose --profile seed run --rm seed
+docker compose up -d web worker caddy
+
+if [ "$DEMO" = 1 ]; then
+  cat > /root/avrupadasat-demo.txt <<TXT
+Adres:   $SITE_URL
+Şifre:   $DEMO_PASSWORD   (tüm demo hesapları)
+2FA (authenticator uygulamasına "anahtar gir" ile):
+  Ekip yöneticisi  demo-yonetici@avrupadasat.local : $DEMO_ADMIN_TOTP
+  Firma sahibi     zeynep@yildiztekstil.demo       : $DEMO_OWNER_TOTP
+  Tedarikçi        murat@demohali.demo             : $DEMO_OWNER_TOTP
+TXT
+  chmod 600 /root/avrupadasat-demo.txt
+fi
+echo
+echo "HAZIR → $SITE_URL"
+[ "$DEMO" = 1 ] && echo "Demo giriş bilgileri: /root/avrupadasat-demo.txt"

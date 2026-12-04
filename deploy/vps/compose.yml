@@ -1,0 +1,82 @@
+# Tek sunucu (VPS) kurulumu: PostgreSQL + geçişler + web + worker + Caddy (otomatik HTTPS).
+# Kurulum ve güncelleme: deploy/vps/setup.sh  (ayrıntı: deploy/vps/README.md)
+# Gizli değerler deploy/vps/.env.production dosyasında (setup.sh üretir; repoya girmez).
+name: avrupadasat
+
+x-app: &app
+  env_file: .env.production
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: avrupadasat
+      POSTGRES_DB: avrupadasat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?setup.sh ile üretin}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U avrupadasat"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    <<: *app
+    build: { context: ../.., target: migrate }
+    image: avrupadasat-migrate:local
+    restart: "no"
+    depends_on: { db: { condition: service_healthy } }
+
+  # Yalnız demo ortamı: boş veritabanına demo verisi (bir kez; tekrarında yalnız sürüm yükseltmesi)
+  seed:
+    <<: *app
+    build:
+      context: ../..
+      target: tools
+      args: { SITE_URL: "${SITE_URL}" }
+    image: avrupadasat-tools:local
+    restart: "no"
+    profiles: [seed]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  web:
+    <<: *app
+    build:
+      context: ../..
+      target: web
+      args: { SITE_URL: "${SITE_URL}" }
+    image: avrupadasat-web:local
+    environment: { PORT: 3000, STORAGE_DIR: /data/storage }
+    volumes: [storage:/data/storage]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  worker:
+    <<: *app
+    build: { context: ../.., target: worker }
+    image: avrupadasat-worker:local
+    stop_grace_period: 30s
+    read_only: true
+    cap_drop: [ALL]
+    depends_on: { web: { condition: service_started } }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { SITE_HOST: "${SITE_HOST}" }
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+
+volumes:
+  pgdata:
+  storage:
+  caddy_data:
+  caddy_config:
