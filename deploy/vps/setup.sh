@@ -41,6 +41,23 @@ if [ -n "${1:-}" ] && ! grep -q "^SITE_HOST=$1$" "$ENVF"; then
   sed -i "s|^SITE_HOST=.*|SITE_HOST=$1|; s|^SITE_URL=.*|SITE_URL=https://$1|" "$ENVF"
 fi
 set -a; . "./$ENVF"; set +a
+# Marka adı tek kaynaktan (packages/core/src/brand.config.ts)
+export BRAND_NAME="$(grep -m1 -oP 'name:\s*"\K[^"]+' ../../packages/core/src/brand.config.ts || true)"
+
+# "Çok yakında" sayfası (COMING_SOON_HOSTS tanımlıysa); boşsa Caddy'ye ek site eklenmez
+mkdir -p sites
+if [ -n "${COMING_SOON_HOSTS:-}" ]; then
+  cat > sites/coming-soon.caddy <<CADDY
+${COMING_SOON_HOSTS} {
+	encode zstd gzip
+	root * /srv/coming-soon
+	templates
+	file_server
+}
+CADDY
+else
+  rm -f sites/coming-soon.caddy
+fi
 
 echo "• Güvenlik duvarı: 22, 80, 443"
 if command -v ufw >/dev/null; then ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw --force enable >/dev/null || true; fi
@@ -58,7 +75,8 @@ for t in web worker migrate $([ "$DEMO" = 1 ] && echo seed); do docker compose b
 docker compose up -d db
 docker compose run --rm migrate
 [ "$DEMO" = 1 ] && docker compose --profile seed run --rm seed
-docker compose up -d web worker caddy
+docker compose up -d web worker
+docker compose up -d --force-recreate caddy
 
 if [ "$DEMO" = 1 ]; then
   cat > /root/avrupadasat-demo.txt <<TXT

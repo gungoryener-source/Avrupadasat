@@ -1,6 +1,10 @@
-# TLS sertifikası otomatik (Let's Encrypt). SITE_HOST: alan adı (ör. avrupadasat.com veya
-# geçici test için <ip-tireli>.sslip.io). Güvenlik başlıkları uygulamanın kendisinden gelir.
+# TLS sertifikası otomatik (Let's Encrypt). SITE_HOST: uygulamanın adresi (ör. avrupadasat.com
+# veya test.avrupadasat.com). Güvenlik başlıkları uygulamanın kendisinden gelir.
 {$SITE_HOST} {
 	encode zstd gzip
 	reverse_proxy web:3000
 }
+
+# İsteğe bağlı "Çok yakında" sayfası: COMING_SOON_HOSTS="avrupadasat.com, www.avrupadasat.com"
+# (setup.sh tanımlıysa sites/coming-soon.caddy dosyasını üretir)
+import /etc/caddy/sites/*.caddy

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{env "BRAND_NAME"}} — Çok yakında</title>
+<meta name="description" content="Türk üretici ve ihracatçılar için Almanya üzerinden Avrupa'ya satış platformu. Çok yakında yayında.">
+<style>
+  :root { --ink:#0b1324; --mute:#5b6478; --red:#c8102e; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         font-family: Segoe UI, Roboto, Arial, sans-serif; color:var(--ink);
+         background: linear-gradient(160deg,#f5f7fb 0%,#eef2f9 100%); padding:24px; }
+  main { max-width:620px; text-align:center; }
+  .brand { font-weight:800; font-size:22px; letter-spacing:.2px; }
+  .brand span { color:var(--red); }
+  h1 { font-size: clamp(32px, 6vw, 52px); line-height:1.1; margin:28px 0 16px; }
+  p { color:var(--mute); font-size:18px; line-height:1.6; margin:0 0 12px; }
+  .tags { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:24px 0; }
+  .tags span { background:#fff; border:1px solid #e5e8ef; border-radius:999px; padding:6px 12px; font-size:14px; }
+  a { color:var(--ink); }
+  footer { margin-top:36px; font-size:13px; color:var(--mute); }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">{{env "BRAND_NAME"}}</div>
+  <h1>Çok yakında yayındayız</h1>
+  <p>Ürününüzü Avrupa'da satın. Gerisini biz yönetelim.</p>
+  <p>Türk üretici ve ihracatçılar için Almanya'da şirket kurulum koordinasyonu, depo ve fulfillment,
+     gümrük takibi ve Amazon.de / eBay.de satışı — tek ekip, Türkçe.</p>
+  <div class="tags"><span>Depo &amp; fulfillment</span><span>Şirket kuruluşu koordinasyonu</span><span>Gümrük &amp; lojistik</span><span>Amazon.de / eBay.de</span><span>Dropshipping</span></div>
+  {{if env "CONTACT_EMAIL"}}<p>Bilgi için: <a href="mailto:{{env "CONTACT_EMAIL"}}">{{env "CONTACT_EMAIL"}}</a></p>{{end}}
+  <footer>Resmî kurum değiliz; hukuki ve vergisel işlemler lisanslı partnerlerce yürütülür.</footer>
+</main>
+</body>
+</html>

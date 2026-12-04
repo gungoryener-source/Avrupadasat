@@ -16,3 +16,6 @@ next-env.d.ts
 .DS_Store
 *.log
 .storage/
+
+# VPS: setup.sh üretir
+deploy/vps/sites/
