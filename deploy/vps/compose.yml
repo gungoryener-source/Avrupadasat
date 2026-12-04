@@ -57,7 +57,11 @@ services:
 
   worker:
     <<: *app
-    build: { context: ../.., target: worker }
+    # Aynı SITE_URL ile derlenir: web ile ortak "build" aşaması önbellekten gelir (tek derleme)
+    build:
+      context: ../..
+      target: worker
+      args: { SITE_URL: "${SITE_URL}" }
     image: avrupadasat-worker:local
     stop_grace_period: 30s
     read_only: true

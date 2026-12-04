@@ -40,8 +40,16 @@ set -a; . "./$ENVF"; set +a
 echo "• Güvenlik duvarı: 22, 80, 443"
 if command -v ufw >/dev/null; then ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw --force enable >/dev/null || true; fi
 
-echo "• İmajlar derleniyor (ilk seferde 10–20 dk)"
-docker compose build migrate web worker $([ "$DEMO" = 1 ] && echo seed)
+# Next.js derlemesi ~3 GB bellek ister; 8 GB altı sunucuda takas alanı yoksa 4 GB eklenir
+if [ "$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)" -lt 8000 ] && [ "$(swapon --noheadings | wc -l)" -eq 0 ]; then
+  echo "• 4 GB takas alanı ekleniyor"
+  fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap -q /swapfile && swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+echo "• İmajlar derleniyor (ilk seferde 10–20 dk; sırayla, ortak derleme bir kez)"
+export COMPOSE_PARALLEL_LIMIT=1
+for t in web worker migrate $([ "$DEMO" = 1 ] && echo seed); do docker compose build "$t"; done
 docker compose up -d db
 docker compose run --rm migrate
 [ "$DEMO" = 1 ] && docker compose --profile seed run --rm seed
