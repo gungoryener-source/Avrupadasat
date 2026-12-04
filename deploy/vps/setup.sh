@@ -35,6 +35,11 @@ DEMO_OWNER_TOTP=$([ "$DEMO" = 1 ] && b32 || echo "")
 ENV
   chmod 600 "$ENVF"
 fi
+# Alan adı verildiyse ve farklıysa güncelle (adres derlemeye gömülür; imajlar yeniden derlenir)
+if [ -n "${1:-}" ] && ! grep -q "^SITE_HOST=$1$" "$ENVF"; then
+  echo "• Adres değişiyor → https://$1"
+  sed -i "s|^SITE_HOST=.*|SITE_HOST=$1|; s|^SITE_URL=.*|SITE_URL=https://$1|" "$ENVF"
+fi
 set -a; . "./$ENVF"; set +a
 
 echo "• Güvenlik duvarı: 22, 80, 443"
