@@ -11,7 +11,7 @@ Bu rapor hukuki veya vergisel görüş değildir. Kesin uygulama Steuerberater v
 | İşletme adı             | Avrupadasat → belgelerde "Özgür Altinisik – Avrupadasat" | `COMPANY_TRADE_NAME`                   |
 | Adres (işletme merkezi) | Alamannenweg 8, 74360 Ilsfeld, Deutschland               | `COMPANY_STREET/ZIP/CITY`              |
 | Telefon                 | +49 173 1249229                                          | `COMPANY_PHONE`                        |
-| E-posta                 | info@insektenschutzonline.de — `TODO(verify)`, bkz. § 4  | `COMPANY_EMAIL`                        |
+| E-posta                 | info@avrupadasat.com  | `COMPANY_EMAIL`                        |
 | USt-IdNr.               | DE420613630                                              | `COMPANY_VAT_ID`                       |
 | EORI                    | DE677510873433069                                        | `COMPANY_EORI`                         |
 | Depo adresi             | Adolf-Scheufelen-Straße 33, 73252 Lenningen              | `WAREHOUSE_ADDRESS`                    |
@@ -101,7 +101,7 @@ Sistem hazır: biçim `gmbh` yapılıp sicil ve Geschäftsführer bilgileri giri
 
 ## 4. Karar bekleyenler
 
-1. **Impressum e-postası:** info@insektenschutzonline.de başka bir işin alan adı. Ziyaretçi için kafa karıştırıcı olabilir. Öneri: avrupadasat.com'da bir posta kutusu (ör. info@avrupadasat.com) açıp `COMPANY_EMAIL` olarak girmek. IONOS'ta MX kayıtları zaten var.
+1. **Impressum e-postası:** info@avrupadasat.com olarak ayarlandı. Bu posta kutusunun IONOS'ta açılmış ve okunuyor olması gerekir (Impressum'daki adres hızlı iletişim için zorunludur).
 2. Tüzel biçim teyidi (Einzelunternehmen, sicilsiz) ve Kleinunternehmer durumu.
 3. Lenningen deposunun statüsü: kendi kiranız mı, partner mi?
 4. IBAN, BIC ve banka bilgisi (fatura için).

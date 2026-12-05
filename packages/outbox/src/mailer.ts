@@ -58,7 +58,7 @@ function baseMailer(
   log: (s: string) => void,
   fetchImpl: typeof fetch,
 ): SendMail {
-  const from = env.MAIL_FROM ?? "Avrupadasat <merhaba@avrupadasat.com>";
+  const from = env.MAIL_FROM ?? "Avrupadasat <info@avrupadasat.com>";
   const replyTo = env.MAIL_REPLY_TO || undefined;
   const provider = mailProvider(env);
   const guard = (to: string) => {

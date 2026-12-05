@@ -16,7 +16,7 @@ export const brand = {
   /** TODO(verify): alan adı karar bekliyor */
   domain: "avrupadasat.com",
   contact: {
-    email: "merhaba@avrupadasat.com",
+    email: "info@avrupadasat.com",
     /** Uluslararası biçimde, ör. "+90 5xx xxx xx xx"; boşsa WhatsApp butonu gizlenir */
     whatsapp: "" as string,
   },
