@@ -242,6 +242,8 @@ export interface InvoicePdfInput {
     registerCourt: string;
     registerNumber: string;
     managingDirectors: string;
+    /** Şahıs işletmesi: sicil ve "Geschäftsführung" satırı yok (sahibin adı zaten unvanda) */
+    soleTrader?: boolean;
     email: string;
     iban: string;
     bic: string;
@@ -443,10 +445,14 @@ export async function invoicePdf(inv: InvoicePdfInput): Promise<Uint8Array> {
   const foot = [
     `${ph(s.name, "Firmenname")} · ${ph(s.address, "Anschrift")}`,
     [
-      s.registerCourt || s.registerNumber
-        ? `${s.registerCourt} ${s.registerNumber}`.trim()
-        : "[Registergericht, HRB]",
-      s.managingDirectors ? `Geschäftsführung: ${s.managingDirectors}` : "[Geschäftsführung]",
+      ...(s.soleTrader
+        ? []
+        : [
+            s.registerCourt || s.registerNumber
+              ? `${s.registerCourt} ${s.registerNumber}`.trim()
+              : "[Registergericht, HRB]",
+            s.managingDirectors ? `Geschäftsführung: ${s.managingDirectors}` : "[Geschäftsführung]",
+          ]),
       s.vatId
         ? `USt-IdNr.: ${s.vatId}`
         : s.taxNumber

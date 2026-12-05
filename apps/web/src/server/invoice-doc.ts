@@ -1,4 +1,4 @@
-import { company, companyAddress } from "@avrupadasat/core/company.config";
+import { company, companyAddress, isSoleTrader } from "@avrupadasat/core/company.config";
 import { facturXml, VAT_NOTE } from "@avrupadasat/core/invoice";
 import type { Invoice, Tenant } from "@avrupadasat/db";
 import { invoiceAmounts, invoiceBuyer } from "./billing";
@@ -68,6 +68,7 @@ export async function invoiceDocument(inv: Invoice & { tenant: Tenant }) {
       registerCourt: c.registerCourt,
       registerNumber: c.registerNumber,
       managingDirectors: c.managingDirectors,
+      soleTrader: isSoleTrader(c),
       email: c.email,
       iban: c.iban,
       bic: c.bic,

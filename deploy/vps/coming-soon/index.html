@@ -21,6 +21,9 @@
   .tags span { background:#fff; border:1px solid #e5e8ef; border-radius:999px; padding:6px 12px; font-size:14px; }
   a { color:var(--ink); }
   footer { margin-top:36px; font-size:13px; color:var(--mute); }
+  details.imp { margin-top:20px; font-size:13px; color:var(--mute); text-align:left; display:inline-block; }
+  details.imp summary { cursor:pointer; text-align:center; }
+  details.imp p { font-size:13px; margin:8px 0 0; line-height:1.5; }
 </style>
 </head>
 <body>
@@ -33,6 +36,13 @@
   <div class="tags"><span>Depo &amp; fulfillment</span><span>Şirket kuruluşu koordinasyonu</span><span>Gümrük &amp; lojistik</span><span>Amazon.de / eBay.de</span><span>Dropshipping</span></div>
   {{if env "CONTACT_EMAIL"}}<p>Bilgi için: <a href="mailto:{{env "CONTACT_EMAIL"}}">{{env "CONTACT_EMAIL"}}</a></p>{{end}}
   <footer>Resmî kurum değiliz; hukuki ve vergisel işlemler lisanslı partnerlerce yürütülür.</footer>
+  {{if env "COMPANY_NAME"}}<details class="imp" id="impressum" lang="de"><summary>Impressum</summary>
+    <p>Angaben gemäß § 5 DDG</p>
+    <p>{{env "COMPANY_NAME"}}{{if env "COMPANY_TRADE_NAME"}} – {{env "COMPANY_TRADE_NAME"}}{{end}}{{if eq (env "COMPANY_LEGAL_FORM") "einzelunternehmen"}}<br>Einzelunternehmen, Inhaber: {{env "COMPANY_NAME"}}{{end}}<br>
+       {{env "COMPANY_STREET"}}<br>{{env "COMPANY_ZIP"}} {{env "COMPANY_CITY"}}, {{or (env "COMPANY_COUNTRY") "Deutschland"}}</p>
+    <p>{{if env "COMPANY_PHONE"}}Telefon: {{env "COMPANY_PHONE"}}<br>{{end}}{{if env "COMPANY_EMAIL"}}E-Mail: <a href="mailto:{{env "COMPANY_EMAIL"}}">{{env "COMPANY_EMAIL"}}</a>{{end}}</p>
+    {{if env "COMPANY_VAT_ID"}}<p>USt-IdNr. gemäß § 27a UStG: {{env "COMPANY_VAT_ID"}}</p>{{end}}
+  </details>{{end}}
 </main>
 </body>
 </html>

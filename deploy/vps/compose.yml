@@ -3,6 +3,29 @@
 # Gizli değerler deploy/vps/.env.production dosyasında (setup.sh üretir; repoya girmez).
 name: avrupadasat
 
+# Derlemeye giden herkese açık değerler (web ve worker aynı listeyi kullanır → ortak derleme önbelleği)
+x-build-args: &build-args
+  SITE_URL: "${SITE_URL}"
+  COMPANY_NAME: "${COMPANY_NAME:-}"
+  COMPANY_TRADE_NAME: "${COMPANY_TRADE_NAME:-}"
+  COMPANY_LEGAL_FORM: "${COMPANY_LEGAL_FORM:-}"
+  COMPANY_STREET: "${COMPANY_STREET:-}"
+  COMPANY_ZIP: "${COMPANY_ZIP:-}"
+  COMPANY_CITY: "${COMPANY_CITY:-}"
+  COMPANY_COUNTRY: "${COMPANY_COUNTRY:-}"
+  COMPANY_MANAGING_DIRECTORS: "${COMPANY_MANAGING_DIRECTORS:-}"
+  COMPANY_REGISTER_COURT: "${COMPANY_REGISTER_COURT:-}"
+  COMPANY_REGISTER_NUMBER: "${COMPANY_REGISTER_NUMBER:-}"
+  COMPANY_VAT_ID: "${COMPANY_VAT_ID:-}"
+  COMPANY_EORI: "${COMPANY_EORI:-}"
+  COMPANY_DPO: "${COMPANY_DPO:-}"
+  COMPANY_EMAIL: "${COMPANY_EMAIL:-}"
+  COMPANY_PHONE: "${COMPANY_PHONE:-}"
+  CONTACT_PHONE: "${CONTACT_PHONE:-}"
+  CONTACT_WHATSAPP: "${CONTACT_WHATSAPP:-}"
+  CONTACT_ADDRESS: "${CONTACT_ADDRESS:-}"
+  DEMO_ENVIRONMENT: "${DEMO_ENVIRONMENT:-}"
+
 x-app: &app
   env_file: .env.production
   restart: unless-stopped
@@ -35,7 +58,7 @@ services:
     build:
       context: ../..
       target: tools
-      args: { SITE_URL: "${SITE_URL}" }
+      args: *build-args
     image: avrupadasat-tools:local
     restart: "no"
     profiles: [seed]
@@ -46,7 +69,7 @@ services:
     build:
       context: ../..
       target: web
-      args: { SITE_URL: "${SITE_URL}" }
+      args: *build-args
     image: avrupadasat-web:local
     environment: { PORT: 3000, STORAGE_DIR: /data/storage }
     volumes: [storage:/data/storage]
@@ -61,7 +84,7 @@ services:
     build:
       context: ../..
       target: worker
-      args: { SITE_URL: "${SITE_URL}" }
+      args: *build-args
     image: avrupadasat-worker:local
     stop_grace_period: 30s
     read_only: true
@@ -76,6 +99,17 @@ services:
       SITE_HOST: "${SITE_HOST}"
       BRAND_NAME: "${BRAND_NAME:-}"
       CONTACT_EMAIL: "${CONTACT_EMAIL:-}"
+      # "Çok yakında" sayfasındaki Impressum (yalnız herkese açık alanlar)
+      COMPANY_NAME: "${COMPANY_NAME:-}"
+      COMPANY_TRADE_NAME: "${COMPANY_TRADE_NAME:-}"
+      COMPANY_LEGAL_FORM: "${COMPANY_LEGAL_FORM:-}"
+      COMPANY_STREET: "${COMPANY_STREET:-}"
+      COMPANY_ZIP: "${COMPANY_ZIP:-}"
+      COMPANY_CITY: "${COMPANY_CITY:-}"
+      COMPANY_COUNTRY: "${COMPANY_COUNTRY:-}"
+      COMPANY_PHONE: "${COMPANY_PHONE:-}"
+      COMPANY_EMAIL: "${COMPANY_EMAIL:-}"
+      COMPANY_VAT_ID: "${COMPANY_VAT_ID:-}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites:/etc/caddy/sites:ro

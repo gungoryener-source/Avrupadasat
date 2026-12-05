@@ -1,5 +1,11 @@
 import { brand } from "@avrupadasat/core/brand.config";
-import { company, companyAddress } from "@avrupadasat/core/company.config";
+import {
+  company,
+  companyAddress,
+  hasRegister,
+  isSoleTrader,
+  representation,
+} from "@avrupadasat/core/company.config";
 import { isDemo } from "@avrupadasat/core/demo";
 import type { ContentPage } from "./types";
 
@@ -17,6 +23,7 @@ const DRAFT = isDemo() ? DRAFT_TEXT : "";
 const c = company();
 const or = (value: string, placeholder: string) => value || placeholder;
 const ADDRESS = or(companyAddress(c), "[adres]");
+const REP = representation(c);
 const CONTROLLER = `${or(c.name, "[Şirket unvanı]")}, ${ADDRESS}, ${c.email}`;
 
 export const legal: ContentPage[] = [
@@ -323,20 +330,28 @@ export const legal: ContentPage[] = [
         h2: "Anbieter",
         paragraphs: [
           or(c.name, "[Firmenname GmbH/UG]"),
+          ...(isSoleTrader(c) ? ["Einzelunternehmen"] : []),
           `${or(c.street, "[Straße Nr.]")}, ${or([c.zip, c.city].filter(Boolean).join(" "), "[PLZ Ort]")}, ${c.country}`,
         ],
       },
-      { h2: "Vertreten durch", paragraphs: [or(c.managingDirectors, "[Geschäftsführer]")] },
+      {
+        h2: REP.label,
+        paragraphs: [or(REP.value, isSoleTrader(c) ? "[Vor- und Nachname]" : "[Geschäftsführer]")],
+      },
       {
         h2: "Kontakt",
         paragraphs: [`E-Mail: ${c.email}, Telefon: ${or(c.phone, "[Telefon]")}`],
       },
-      {
-        h2: "Registereintrag",
-        paragraphs: [
-          `Registergericht: ${or(c.registerCourt, "[Amtsgericht]")}, Registernummer: ${or(c.registerNumber, "[HRB]")}`,
-        ],
-      },
+      ...(hasRegister(c)
+        ? [
+            {
+              h2: "Registereintrag",
+              paragraphs: [
+                `Registergericht: ${or(c.registerCourt, "[Amtsgericht]")}, Registernummer: ${or(c.registerNumber, "[HRB]")}`,
+              ],
+            },
+          ]
+        : []),
       {
         h2: "Umsatzsteuer-ID",
         paragraphs: [`USt-IdNr. gemäß § 27a UStG: ${or(c.vatId, "[DE…]")}`],
