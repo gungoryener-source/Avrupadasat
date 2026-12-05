@@ -269,6 +269,31 @@ export function AssessmentForm({ id = "rapor-formu" }: { id?: string }) {
             ))}
           </div>
           {err("category")}
+          <div className="af-row" style={{ marginTop: 16 }}>
+            <div className="field">
+              <label htmlFor={`${id}-product`}>
+                Ürününüz <span className="opt">isteğe bağlı</span>
+              </label>
+              <input
+                id={`${id}-product`}
+                name="product"
+                maxLength={500}
+                placeholder="ör. Pamuklu nevresim takımı"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-gtip`}>
+                GTİP kodu <span className="opt">biliyorsanız</span>
+              </label>
+              <input
+                id={`${id}-gtip`}
+                name="gtip"
+                maxLength={20}
+                inputMode="numeric"
+                placeholder="ör. 6302.21.00.00.00"
+              />
+            </div>
+          </div>
         </fieldset>
 
         {/* 3 — Pazar */}

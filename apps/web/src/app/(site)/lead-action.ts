@@ -33,6 +33,8 @@ function readProfile(fd: FormData) {
     website: str("companyWebsite"),
     channels: fd.getAll("channels").filter((v): v is string => typeof v === "string"),
     exportStatus: str("exportStatus"),
+    product: str("product")?.slice(0, 500),
+    gtip: str("gtip")?.slice(0, 20),
   };
 }
 

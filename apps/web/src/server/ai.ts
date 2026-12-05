@@ -3,10 +3,31 @@
  * Güvenlik: alıcı mesajları ve ürün metinleri GÜVENİLMEYEN veridir; etiketlerle ayrılır, talimat olarak işlenmez.
  * ANTHROPIC_API_KEY yoksa açıkça işaretli demo (mock) sağlayıcı kullanılır.
  */
+export interface WebSource {
+  url: string;
+  title: string;
+}
+
 export interface AiProvider {
   name: string;
   complete(system: string, user: string, maxTokens?: number): Promise<string>;
+  /**
+   * Yalnız izin verilen alan adlarında web araması yaparak yanıt üretir. Dönen `sources`, aramada
+   * gerçekten bulunan sayfalardır (yanıttaki bağlantılar bu listeyle doğrulanır). İsteğe bağlı.
+   */
+  research?(
+    system: string,
+    user: string,
+    opts: { allowedDomains: readonly string[]; maxSearches: number; maxTokens?: number },
+  ): Promise<{ text: string; sources: WebSource[] }>;
 }
+
+type ApiBlock = {
+  type: string;
+  text?: string;
+  content?: unknown;
+  citations?: { url?: string; title?: string }[];
+};
 
 export const AI_MODEL = process.env.AI_MODEL ?? "claude-sonnet-5-5";
 
@@ -35,6 +56,54 @@ export function anthropicProvider(apiKey: string): AiProvider {
         .filter((c) => c.type === "text")
         .map((c) => c.text ?? "")
         .join("");
+    },
+    async research(system, user, opts) {
+      const messages: { role: "user" | "assistant"; content: unknown }[] = [
+        { role: "user", content: user },
+      ];
+      const sources = new Map<string, string>();
+      let text = "";
+      // Uzun aramalarda API turu duraklatabilir (pause_turn); en çok 3 kez devam edilir
+      for (let turn = 0; turn < 4; turn++) {
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({
+            model: AI_MODEL,
+            max_tokens: opts.maxTokens ?? 4000,
+            system,
+            messages,
+            tools: [
+              {
+                type: "web_search_20250305",
+                name: "web_search",
+                max_uses: opts.maxSearches,
+                allowed_domains: opts.allowedDomains,
+              },
+            ],
+          }),
+          signal: AbortSignal.timeout(180_000),
+        });
+        if (!res.ok) throw new Error(`Yapay zekâ servisi hata verdi (${res.status})`);
+        const json = (await res.json()) as { content?: ApiBlock[]; stop_reason?: string };
+        const blocks = json.content ?? [];
+        for (const b of blocks) {
+          if (b.type === "web_search_tool_result" && Array.isArray(b.content))
+            for (const r of b.content as { type?: string; url?: string; title?: string }[])
+              if (r.type === "web_search_result" && r.url) sources.set(r.url, r.title ?? r.url);
+          if (b.type === "text") {
+            text += b.text ?? "";
+            for (const c of b.citations ?? []) if (c.url) sources.set(c.url, c.title ?? c.url);
+          }
+        }
+        if (json.stop_reason !== "pause_turn") break;
+        messages.push({ role: "assistant", content: blocks });
+      }
+      return { text, sources: [...sources].map(([url, title]) => ({ url, title })) };
     },
   };
 }
@@ -71,6 +140,41 @@ export const mockProvider: AiProvider = {
       });
     }
     return "";
+  },
+  async research(system, user) {
+    if (!system.includes("TASK:import-research")) return { text: "", sources: [] };
+    const product =
+      user
+        .match(/<product>([\s\S]*?)<\/product>/)?.[1]
+        ?.trim()
+        .slice(0, 80) ?? "";
+    const src = {
+      url: "https://www.zoll.de/DE/Fachthemen/Zoelle/Zollunion-EU-Tuerkei/zollunion-eu-tuerkei_node.html",
+      title: "Zoll: Zollunion EU–Türkei (demo)",
+    };
+    return {
+      text: JSON.stringify({
+        items: [
+          {
+            topic: "classification",
+            title: "[Demo] Tarife sınıflandırması teyidi",
+            finding: `[Demo] "${product}" için girilen GTİP'in ilk 8 hanesi AB KN koduyla karşılaştırılmalı; tereddütte vZTA alınabilir. Bu metin demo sağlayıcıdan gelir, gerçek araştırma değildir.`,
+            level: "kontrol",
+            sources: [src.url],
+          },
+          {
+            topic: "customs",
+            title: "[Demo] A.TR ile gümrük işlemi",
+            finding:
+              "[Demo] Sanayi ürünlerinde A.TR belgesiyle Türkiye için genel gümrük vergisi uygulanmaz; ithalat KDV'si ödenir.",
+            level: "gerekli",
+            sources: [src.url],
+          },
+        ],
+        openQuestions: ["[Demo] Ürünün malzeme bileşimi nedir?"],
+      }),
+      sources: [src],
+    };
   },
 };
 

@@ -86,6 +86,8 @@ export default async function LeadDetail({
           </p>
           {(profile.city ||
             profile.website ||
+            profile.product ||
+            profile.gtip ||
             profile.channels?.length ||
             profile.exportStatus) && (
             <dl className="lead-profile" style={{ fontSize: 14, display: "grid", gap: 6 }}>
@@ -99,6 +101,14 @@ export default async function LeadDetail({
                 <div>
                   <dt className="muted">Web sitesi</dt>
                   <dd style={{ margin: 0 }}>{profile.website}</dd>
+                </div>
+              )}
+              {(profile.product || profile.gtip) && (
+                <div>
+                  <dt className="muted">Ürün / GTİP</dt>
+                  <dd style={{ margin: 0 }}>
+                    {[profile.product, profile.gtip].filter(Boolean).join(" · ")}
+                  </dd>
                 </div>
               )}
               {profile.channels && profile.channels.length > 0 && (

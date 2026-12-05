@@ -6,13 +6,14 @@ import {
   REPORT_DISCLAIMER,
   viewReport,
 } from "@avrupadasat/core/eligibility";
+import { RESEARCH_TOPICS } from "@avrupadasat/core/import-check";
 import { formatEur } from "@avrupadasat/core/pricing";
 import { fmtDate } from "@/components/AppShell";
 import { Submit } from "@/components/Submit";
 import { db } from "@/server/db";
 import { contentOf } from "@/server/eligibility";
 import { requireStaff } from "@/server/session";
-import { openReportAction, saveReportAction } from "../../../report-actions";
+import { openReportAction, researchReportAction, saveReportAction } from "../../../report-actions";
 import { SendReport } from "./SendReport";
 
 export const metadata = { title: "Uygunluk raporu" };
@@ -40,11 +41,11 @@ export default async function ReportEditor({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ hata?: string; kaydedildi?: string }>;
+  searchParams: Promise<{ hata?: string; kaydedildi?: string; arastirma?: string }>;
 }) {
   await requireStaff("lead.write");
   const { id } = await params;
-  const { hata, kaydedildi } = await searchParams;
+  const { hata, kaydedildi, arastirma } = await searchParams;
   const lead = await db().lead.findUnique({
     where: { id },
     include: { reports: { orderBy: { version: "desc" } } },
@@ -84,6 +85,12 @@ export default async function ReportEditor({
       </h1>
       {hata && <p className="alert-err">{hata}</p>}
       {kaydedildi && <p className="alert-info">Kaydedildi.</p>}
+      {arastirma && (
+        <p className="alert-info">
+          Araştırma tamamlandı: {arastirma} madde. Kontrol edip müşteriye gösterilecekleri
+          &quot;Rapora ekle&quot; ile işaretleyin.
+        </p>
+      )}
       {!draft && (
         <div className="card" style={{ marginBottom: 16 }}>
           <p style={{ marginTop: 0 }}>
@@ -106,6 +113,91 @@ export default async function ReportEditor({
       <form action={saveReportAction} className="form">
         <input type="hidden" name="id" value={r.id} />
         <input type="hidden" name="leadId" value={id} />
+        <fieldset className="card" disabled={!draft}>
+          <legend>Ürün ve GTİP</legend>
+          <div className="field">
+            <label htmlFor="productDescription">Ürün tanımı</label>
+            <input
+              id="productDescription"
+              name="productDescription"
+              maxLength={500}
+              placeholder="ör. Pamuklu nevresim takımı, çift kişilik"
+              defaultValue={c.product?.description ?? ""}
+            />
+          </div>
+          <div className="g2">
+            <div className="field">
+              <label htmlFor="gtip">GTİP (4–12 hane)</label>
+              <input
+                id="gtip"
+                name="gtip"
+                maxLength={20}
+                inputMode="numeric"
+                placeholder="ör. 6302.21.00.00.00"
+                defaultValue={c.product?.gtip ?? ""}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="material">Malzeme / bileşim</label>
+              <input
+                id="material"
+                name="material"
+                maxLength={300}
+                defaultValue={c.product?.material ?? ""}
+              />
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="productUse">Kullanım alanı</label>
+            <input
+              id="productUse"
+              name="productUse"
+              maxLength={300}
+              defaultValue={c.product?.use ?? ""}
+            />
+          </div>
+          {c.tariff ? (
+            <div className="muted" style={{ fontSize: 13 }}>
+              <b>
+                TARIC {c.tariff.code}
+                {!c.tariff.declarable && " (beyan edilebilir alt kod seçilmeli)"}
+              </b>
+              : {c.tariff.description}
+              <br />
+              Türkiye için vergi:{" "}
+              {c.tariff.headline
+                ? `${c.tariff.headline.duty} — ${c.tariff.headline.basis}`
+                : "bulunamadı"}
+              {c.tariff.thirdCountryDuty && ` · Genel oran: ${c.tariff.thirdCountryDuty}`}
+              {c.tariff.defence.length > 0 && (
+                <>
+                  <br />
+                  <span className="tag red">Ticaret savunma önlemi</span>{" "}
+                  {c.tariff.defence.map((d) => `${d.label}: ${d.duty}`).join(" · ")}
+                </>
+              )}
+              {c.tariff.controls.length > 0 && (
+                <>
+                  <br />
+                  Kontroller: {c.tariff.controls.map((x) => x.label).join(" · ")}
+                </>
+              )}
+              <br />
+              Veri: {c.tariff.dataMonth}
+            </div>
+          ) : (
+            c.product?.gtip && (
+              <p className="alert-err" style={{ fontSize: 13 }}>
+                GTİP tarife verisinde bulunamadı; numarayı kontrol edin.
+              </p>
+            )
+          )}
+          <p className="muted" style={{ fontSize: 13 }}>
+            Kaydedince GTİP&apos;e göre TARIC özeti, gümrük oranı (boşsa) ve ürüne özel kontrol
+            maddeleri otomatik güncellenir.
+          </p>
+        </fieldset>
+
         <fieldset className="card" disabled={!draft}>
           <legend>Ürün ve satış bilgileri</legend>
           <div className="g2">
@@ -255,6 +347,107 @@ export default async function ReportEditor({
           <p className="muted" style={{ fontSize: 13 }}>
             Tahmin: {formatEur(v.monthly.total)}/ay ({v.packageName})
           </p>
+        </fieldset>
+
+        <fieldset className="card" disabled={!draft} id="arastirma">
+          <legend>Yapay zekâ araştırması (ekip onaylı)</legend>
+          {c.research ? (
+            <>
+              <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+                {fmtDate(new Date(c.research.at), true)} · {c.research.model}
+                {c.research.demo && (
+                  <>
+                    {" "}
+                    <span className="tag warn">Demo — gerçek araştırma değil</span>
+                  </>
+                )}{" "}
+                · Yalnız &quot;Rapora ekle&quot; işaretli maddeler müşteriye görünür. Metni
+                düzenleyebilirsiniz.
+              </p>
+              <input type="hidden" name="research_count" value={c.research.items.length} />
+              {c.research.items.map((it, i) => (
+                <div key={i} className="card" style={{ marginBottom: 10 }}>
+                  <div className="row" style={{ justifyContent: "space-between" }}>
+                    {chk(`ri_${i}_include`, "Rapora ekle", it.include)}
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      {RESEARCH_TOPICS[it.topic]}
+                    </span>
+                  </div>
+                  <div className="g2">
+                    <div className="field">
+                      <input
+                        name={`ri_${i}_title`}
+                        aria-label="Başlık"
+                        maxLength={200}
+                        defaultValue={it.title}
+                      />
+                    </div>
+                    <div className="field">
+                      <select name={`ri_${i}_level`} aria-label="Düzey" defaultValue={it.level}>
+                        <option value="gerekli">Gerekli</option>
+                        <option value="muhtemel">Muhtemel</option>
+                        <option value="kontrol">Kontrol</option>
+                      </select>
+                    </div>
+                  </div>
+                  <textarea
+                    name={`ri_${i}_finding`}
+                    aria-label="Bulgu"
+                    rows={3}
+                    maxLength={1200}
+                    defaultValue={it.finding}
+                  />
+                  <p className="muted" style={{ fontSize: 12, margin: "4px 0 0" }}>
+                    Kaynak:{" "}
+                    {it.sources.length
+                      ? it.sources.map((s, k) => (
+                          <span key={k}>
+                            {k > 0 && " · "}
+                            <a href={s.url} target="_blank" rel="noreferrer noopener">
+                              {s.title}
+                            </a>
+                          </span>
+                        ))
+                      : "yok — müşteriye göstermeden önce doğrulayın"}
+                  </p>
+                </div>
+              ))}
+              {c.research.openQuestions.length > 0 && (
+                <div>
+                  <b>Müşteriye sorulacaklar</b>
+                  <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                    {c.research.openQuestions.map((q, i) => (
+                      <li key={i}>{q}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="muted" style={{ marginTop: 0 }}>
+              Ürün tanımı veya GTİP girildikten sonra yapay zekâ resmî kaynaklarda (Zoll, AB, IHK
+              vb.) ürüne özel mevzuatı ve ithalat şartlarını araştırır. Sonuç taslaktır; ekip
+              onaylamadan müşteriye gitmez.
+            </p>
+          )}
+          {draft && (
+            <button
+              type="submit"
+              className="btn secondary"
+              formAction={researchReportAction}
+              style={{ marginTop: 8 }}
+            >
+              {c.research
+                ? "Yeniden araştır (mevcut bulguların yerine geçer)"
+                : "Yapay zekâ ile araştır"}
+            </button>
+          )}
+          {draft && (
+            <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>
+              Önce formdaki değişiklikler kaydedilir. Araştırma 1–3 dakika sürebilir; sayfadan
+              ayrılmayın.
+            </p>
+          )}
         </fieldset>
 
         <fieldset className="card" disabled={!draft}>

@@ -7,6 +7,14 @@
  * TODO(verify): avukat — rapordaki sorumluluk reddi metni (REPORT_DISCLAIMER).
  */
 import { z } from "zod";
+import {
+  importSteps,
+  normalizeGtip,
+  productInfo,
+  research,
+  tariffSnapshot,
+  type ImportStep,
+} from "./import-check";
 import { estimateMonthly, packages, type Estimate, type PackageCode } from "./pricing";
 
 /** Almanya ithalat KDV'si (Einfuhrumsatzsteuer) genel oranı (%). İndirimli oran (%7) ürüne bağlı. */
@@ -147,7 +155,7 @@ export type ReportCheckItem = z.infer<typeof checkItem>;
 /** Raporun saklanan içeriği (EligibilityReport.content) */
 export const reportContent = z.object({
   answers: reportAnswers,
-  checklist: z.array(checkItem).max(40),
+  checklist: z.array(checkItem).max(60),
   customs: customsInput,
   companyModel: z.enum(["UG", "GMBH", "NONE"]),
   companyReason: z.string().max(1000),
@@ -158,6 +166,12 @@ export const reportContent = z.object({
     .max(4),
   cost: costInput,
   summary: z.string().max(4000),
+  /** Ürün ve GTİP (isteğe bağlı; eski raporlarda yok) */
+  product: productInfo.optional(),
+  /** GTİP'e göre yerel TARIC verisinden alınan anlık görüntü */
+  tariff: tariffSnapshot.nullable().optional(),
+  /** Yapay zekâ araştırması (ekip onaylı maddeler müşteriye görünür) */
+  research: research.nullable().optional(),
 });
 export type ReportContent = z.infer<typeof reportContent>;
 
@@ -167,6 +181,10 @@ export interface ReportView {
   monthly: Estimate;
   packageCode: PackageCode;
   packageName: string;
+  /** Almanya ithalat adımları (GTİP'e göre) */
+  steps: ImportStep[];
+  /** Müşteriye gösterilecek araştırma maddeleri (ekip onaylı) */
+  findings: NonNullable<ReportContent["research"]>["items"];
 }
 
 /** Saklanan içerikten gösterim için hesaplanan değerler (PDF, sayfa ve e-posta aynı kaynaktan) */
@@ -178,5 +196,9 @@ export function viewReport(content: ReportContent): ReportView {
     monthly: estimateMonthly(content.cost),
     packageCode: pkg,
     packageName: packages[pkg].name,
+    steps: importSteps(normalizeGtip(content.product?.gtip ?? ""), {
+      stockInGermany: content.answers.stockInGermany,
+    }),
+    findings: (content.research?.items ?? []).filter((i) => i.include),
   };
 }

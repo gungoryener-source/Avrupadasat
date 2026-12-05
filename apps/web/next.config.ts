@@ -37,6 +37,9 @@ const nextConfig: NextConfig = {
     "/**": ["./assets/fonts/**"],
     // TARIC verisi yalnız tarife sorgusu işlevine eklenir (diğer işlevler şişmesin)
     "/api/tarife": ["./data/taric/**"],
+    // Uygunluk raporu (GTİP → TARIC özeti) ve müşteri paneli ürün sayfası da aynı veriyi okur
+    "/admin/**": ["./data/taric/**"],
+    "/panel/**": ["./data/taric/**"],
   },
   async headers() {
     return [

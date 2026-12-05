@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ensureDraft, saveReport, sendReport } from "@/server/eligibility";
+import { researchReport } from "@/server/import-research";
 import { env } from "@/server/env";
 import { requireStaff } from "@/server/session";
 
@@ -54,7 +55,24 @@ function contentFromForm(fd: FormData) {
       accounting: on(fd, "accounting"),
     },
     summary: String(fd.get("summary") ?? "").trim(),
+    product: {
+      description: String(fd.get("productDescription") ?? "").trim(),
+      gtip: String(fd.get("gtip") ?? "").trim(),
+      material: String(fd.get("material") ?? "").trim(),
+      use: String(fd.get("productUse") ?? "").trim(),
+    },
   };
+}
+
+/** Araştırma maddelerinde ekip düzenlemeleri (kaynaklar ve konu değişmez) */
+function researchEditsFromForm(fd: FormData) {
+  const n = Math.min(int(fd.get("research_count")), 25);
+  return Array.from({ length: n }, (_, i) => ({
+    include: on(fd, `ri_${i}_include`),
+    title: String(fd.get(`ri_${i}_title`) ?? "").trim(),
+    finding: String(fd.get(`ri_${i}_finding`) ?? "").trim(),
+    level: String(fd.get(`ri_${i}_level`) ?? ""),
+  }));
 }
 
 export async function openReportAction(fd: FormData) {
@@ -68,7 +86,7 @@ export async function saveReportAction(fd: FormData) {
   const s = await requireStaff("lead.write");
   const leadId = z.string().min(1).parse(fd.get("leadId"));
   const id = z.string().min(1).parse(fd.get("id"));
-  const r = await saveReport(id, contentFromForm(fd), s.userId);
+  const r = await saveReport(id, contentFromForm(fd), s.userId, researchEditsFromForm(fd));
   revalidatePath(`/admin/talepler/${leadId}/rapor`);
   redirect(
     `/admin/talepler/${leadId}/rapor?${r.ok ? "kaydedildi=1" : `hata=${encodeURIComponent(r.error)}`}`,
@@ -85,4 +103,20 @@ export async function sendReportAction(_: SendReportState, fd: FormData): Promis
   // Düzenleme sayfası yenilenmez: tek seferlik bağlantı bu bileşende gösterilir
   revalidatePath(`/admin/talepler/${leadId}`);
   return r.ok ? { link: `${env.appUrl}/rapor/${r.token}` } : { error: r.error };
+}
+
+/** Yapay zekâ ile ürün/ithalat araştırması: sonuç taslağa yazılır, maddeler ekip onayına düşer */
+export async function researchReportAction(fd: FormData) {
+  const s = await requireStaff("lead.write");
+  const leadId = z.string().min(1).parse(fd.get("leadId"));
+  const id = z.string().min(1).parse(fd.get("id"));
+  // Önce formdaki değişiklikler (ürün, GTİP) kaydedilir; araştırma güncel içerikle yapılır
+  const saved = await saveReport(id, contentFromForm(fd), s.userId, researchEditsFromForm(fd));
+  if (!saved.ok)
+    redirect(`/admin/talepler/${leadId}/rapor?hata=${encodeURIComponent(saved.error)}`);
+  const r = await researchReport(id, s.userId);
+  revalidatePath(`/admin/talepler/${leadId}/rapor`);
+  redirect(
+    `/admin/talepler/${leadId}/rapor?${r.ok ? `arastirma=${r.count}` : `hata=${encodeURIComponent(r.error)}`}#arastirma`,
+  );
 }

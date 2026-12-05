@@ -30,6 +30,9 @@ export const leadProfile = z
     website: z.string().trim().max(200),
     channels: z.array(z.enum(leadChannels)).max(leadChannels.length),
     exportStatus: z.enum(leadExportStatuses),
+    /** Ürün tanımı ve (biliniyorsa) GTİP — uygunluk raporuna aktarılır */
+    product: z.string().trim().max(500),
+    gtip: z.string().trim().max(20),
   })
   .partial();
 

@@ -6,6 +6,7 @@ import {
   REPORT_DISCLAIMER,
   viewReport,
 } from "@avrupadasat/core/eligibility";
+import { RESEARCH_TOPICS } from "@avrupadasat/core/import-check";
 import { formatEur } from "@avrupadasat/core/pricing";
 import { Logo } from "@avrupadasat/ui";
 import { fmtDate } from "@/components/AppShell";
@@ -39,6 +40,11 @@ export default async function PublicReport({ params }: { params: Promise<{ token
     );
   const v = viewReport(contentOf(r));
   const c = v.content;
+  let sec = 0;
+  const n = () => ++sec;
+  const allSources = [
+    ...new Map(v.findings.flatMap((f) => f.sources).map((s) => [s.url, s])).values(),
+  ];
   return (
     <main className="wrap" style={{ maxWidth: 820, padding: "36px 20px" }}>
       <Logo />
@@ -57,8 +63,59 @@ export default async function PublicReport({ params }: { params: Promise<{ token
             ))}
           </section>
         )}
+        {(c.product?.description || c.tariff) && (
+          <section>
+            <h2>{n()}. Ürün ve gümrük tarifesi</h2>
+            <dl className="kv">
+              {c.product?.description && (
+                <>
+                  <dt>Ürün</dt>
+                  <dd>{c.product.description}</dd>
+                </>
+              )}
+              {c.product?.gtip && (
+                <>
+                  <dt>GTİP</dt>
+                  <dd>{c.product.gtip}</dd>
+                </>
+              )}
+              {c.tariff && (
+                <>
+                  <dt>AB tarife kodu (TARIC)</dt>
+                  <dd>
+                    {c.tariff.code} — {c.tariff.description}
+                  </dd>
+                  <dt>Türkiye menşeli ürün için gümrük vergisi</dt>
+                  <dd>
+                    {c.tariff.headline
+                      ? `${c.tariff.headline.duty} (${c.tariff.headline.basis})`
+                      : "Gümrük müşaviriyle netleştirilecek"}
+                  </dd>
+                  {c.tariff.defence.length > 0 && (
+                    <>
+                      <dt>Ek önlemler</dt>
+                      <dd>{c.tariff.defence.map((d) => `${d.label}: ${d.duty}`).join(" · ")}</dd>
+                    </>
+                  )}
+                  {c.tariff.controls.length > 0 && (
+                    <>
+                      <dt>İstenebilecek belge ve kontroller</dt>
+                      <dd>{c.tariff.controls.map((x) => x.label).join(" · ")}</dd>
+                    </>
+                  )}
+                </>
+              )}
+            </dl>
+            {c.tariff && (
+              <p className="muted" style={{ fontSize: 13 }}>
+                Kaynak: Avrupa Komisyonu TARIC verisi ({c.tariff.dataMonth}). Kesin sınıflandırma
+                gümrük müşaviri veya bağlayıcı tarife bilgisiyle yapılır.
+              </p>
+            )}
+          </section>
+        )}
         <section>
-          <h2>1. Uyum kontrol listesi</h2>
+          <h2>{n()}. Uyum kontrol listesi</h2>
           <ul style={{ paddingLeft: 18 }}>
             {c.checklist.map((i) => (
               <li key={i.id} style={{ marginBottom: 8 }}>
@@ -70,8 +127,57 @@ export default async function PublicReport({ params }: { params: Promise<{ token
             ))}
           </ul>
         </section>
+        {v.findings.length > 0 && (
+          <section>
+            <h2>{n()}. Ürüne özel araştırma bulguları</h2>
+            <p className="muted" style={{ fontSize: 13 }}>
+              Resmî kaynaklarda yapılan araştırmanın uzmanlarımızca kontrol edilmiş özeti.
+            </p>
+            <ul style={{ paddingLeft: 18 }}>
+              {v.findings.map((f, i) => (
+                <li key={i} style={{ marginBottom: 10 }}>
+                  <b>{f.title}</b>{" "}
+                  <span className={`tag ${LEVEL[f.level][1]}`}>{LEVEL[f.level][0]}</span>{" "}
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    {RESEARCH_TOPICS[f.topic]}
+                  </span>
+                  <br />
+                  <span>{f.finding}</span>
+                  {f.sources.length > 0 && (
+                    <>
+                      <br />
+                      <span className="muted" style={{ fontSize: 12 }}>
+                        Kaynak:{" "}
+                        {f.sources.map((s, k) => (
+                          <span key={k}>
+                            {k > 0 && " · "}
+                            <a href={s.url} target="_blank" rel="noreferrer noopener">
+                              {s.title}
+                            </a>
+                          </span>
+                        ))}
+                      </span>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section>
-          <h2>2. Tahmini gümrük ve ithalat KDV&apos;si</h2>
+          <h2>{n()}. Almanya ithalat adımları</h2>
+          <ol style={{ paddingLeft: 18 }}>
+            {v.steps.map((st, i) => (
+              <li key={i} style={{ marginBottom: 8 }}>
+                <b>{st.title}</b>
+                <br />
+                <span className="muted">{st.detail}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <section>
+          <h2>{n()}. Tahmini gümrük ve ithalat KDV&apos;si</h2>
           {c.customs.goodsValueCents === 0 ? (
             <p className="muted">
               Örnek sevkiyat mal değeri henüz girilmedi; tahmini görüşmede birlikte yapalım.
@@ -94,14 +200,14 @@ export default async function PublicReport({ params }: { params: Promise<{ token
           )}
         </section>
         <section>
-          <h2>3. Önerilen şirket modeli</h2>
+          <h2>{n()}. Önerilen şirket modeli</h2>
           <p>
             <b>{COMPANY_MODELS[c.companyModel]}</b>
           </p>
           <p>{c.companyReason}</p>
         </section>
         <section>
-          <h2>4. Satış kanalı önerisi</h2>
+          <h2>{n()}. Satış kanalı önerisi</h2>
           <ul style={{ paddingLeft: 18 }}>
             {c.channels.map((ch) => (
               <li key={ch.code}>
@@ -111,7 +217,7 @@ export default async function PublicReport({ params }: { params: Promise<{ token
           </ul>
         </section>
         <section>
-          <h2>5. Tahmini aylık maliyet</h2>
+          <h2>{n()}. Tahmini aylık maliyet</h2>
           <dl className="kv">
             <dt>Depolama ({c.cost.pallets} palet)</dt>
             <dd>{formatEur(v.monthly.storage)}</dd>
@@ -142,6 +248,20 @@ export default async function PublicReport({ params }: { params: Promise<{ token
           </Link>
           <Link href="/fiyatlar">Fiyatları incele</Link>
         </div>
+        {allSources.length > 0 && (
+          <section>
+            <h2>Kaynaklar</h2>
+            <ul style={{ paddingLeft: 18, fontSize: 13 }}>
+              {allSources.map((s) => (
+                <li key={s.url}>
+                  <a href={s.url} target="_blank" rel="noreferrer noopener">
+                    {s.title}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <p className="muted" style={{ fontSize: 12, marginTop: 24 }}>
           {REPORT_DISCLAIMER}
         </p>

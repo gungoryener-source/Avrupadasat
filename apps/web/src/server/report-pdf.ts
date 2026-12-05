@@ -10,6 +10,7 @@ import {
   REPORT_DISCLAIMER,
   type ReportView,
 } from "@avrupadasat/core/eligibility";
+import { RESEARCH_TOPICS } from "@avrupadasat/core/import-check";
 import { formatEur } from "@avrupadasat/core/pricing";
 import { fonts, wrap } from "./pdf";
 
@@ -101,6 +102,8 @@ export async function reportPdf(v: ReportView, m: ReportPdfMeta): Promise<Uint8A
     `${brand.name} · Avrupa Uygunluk Raporu · sürüm ${m.version} · ön bilgilendirmedir, danışmanlık değildir`,
   );
   const c = v.content;
+  let sec = 0;
+  const h = (t: string) => w.heading(`${++sec}. ${t}`);
 
   w.page.drawRectangle({ x: w.L, y: w.y - 6, width: 30, height: 30, color: RED });
   w.page.drawText(brand.monogram, {
@@ -129,14 +132,66 @@ export async function reportPdf(v: ReportView, m: ReportPdfMeta): Promise<Uint8A
     }
   }
 
-  w.heading("1. Uyum kontrol listesi");
+  if (c.product?.description || c.tariff) {
+    h("Ürün ve gümrük tarifesi");
+    if (c.product?.description) w.text(`Ürün: ${c.product.description}`, { bold: true });
+    if (c.product?.gtip) w.text(`GTİP: ${c.product.gtip}`);
+    if (c.tariff) {
+      w.text(`AB tarife kodu (TARIC): ${c.tariff.code} — ${c.tariff.description}`);
+      w.text(
+        `Türkiye menşeli ürün için gümrük vergisi: ${
+          c.tariff.headline
+            ? `${c.tariff.headline.duty} (${c.tariff.headline.basis})`
+            : "gümrük müşaviriyle netleştirilecek"
+        }`,
+        { bold: true },
+      );
+      if (c.tariff.defence.length)
+        w.text(`Ek önlemler: ${c.tariff.defence.map((d) => `${d.label}: ${d.duty}`).join(" · ")}`);
+      if (c.tariff.controls.length)
+        w.text(
+          `İstenebilecek belge ve kontroller: ${c.tariff.controls.map((x) => x.label).join(" · ")}`,
+        );
+      w.text(
+        `Kaynak: Avrupa Komisyonu TARIC verisi (${c.tariff.dataMonth}). Kesin sınıflandırma gümrük müşaviri veya bağlayıcı tarife bilgisiyle yapılır.`,
+        { size: 8.5, color: MUTE },
+      );
+    }
+  }
+
+  h("Uyum kontrol listesi");
   for (const item of c.checklist) {
     w.text(`• ${item.title} (${LEVEL[item.level]})`, { bold: true });
     w.text(item.why, { indent: 12, color: MUTE });
     w.gap(3);
   }
 
-  w.heading("2. Tahmini gümrük ve ithalat KDV'si (örnek sevkiyat)");
+  if (v.findings.length) {
+    h("Ürüne özel araştırma bulguları");
+    w.text("Resmî kaynaklarda yapılan araştırmanın uzmanlarımızca kontrol edilmiş özeti.", {
+      color: MUTE,
+    });
+    for (const f of v.findings) {
+      w.text(`• ${f.title} (${LEVEL[f.level]} · ${RESEARCH_TOPICS[f.topic]})`, { bold: true });
+      w.text(f.finding, { indent: 12 });
+      for (const s of f.sources)
+        w.text(`Kaynak: ${s.title.slice(0, 90)} (${new URL(s.url).hostname})`, {
+          indent: 12,
+          size: 7.5,
+          color: MUTE,
+        });
+      w.gap(3);
+    }
+  }
+
+  h("Almanya ithalat adımları");
+  v.steps.forEach((st, i) => {
+    w.text(`${i + 1}. ${st.title}`, { bold: true });
+    w.text(st.detail, { indent: 12, color: MUTE });
+    w.gap(2);
+  });
+
+  h("Tahmini gümrük ve ithalat KDV'si (örnek sevkiyat)");
   if (c.customs.goodsValueCents === 0) {
     w.text("Örnek sevkiyat mal değeri henüz girilmedi; tahmin görüşmede birlikte yapılacak.", {
       color: MUTE,
@@ -163,17 +218,17 @@ export async function reportPdf(v: ReportView, m: ReportPdfMeta): Promise<Uint8A
     }
   }
 
-  w.heading("3. Önerilen şirket modeli");
+  h("Önerilen şirket modeli");
   w.text(COMPANY_MODELS[c.companyModel], { bold: true });
   w.text(c.companyReason);
 
-  w.heading("4. Satış kanalı önerisi");
+  h("Satış kanalı önerisi");
   for (const ch of c.channels) {
     w.text(`• ${CHANNELS[ch.code]}`, { bold: true });
     w.text(ch.reason, { indent: 12, color: MUTE });
   }
 
-  w.heading("5. Tahmini aylık maliyet");
+  h("Tahmini aylık maliyet");
   w.text(
     `Varsayımlar: ${c.cost.pallets} palet stok, ayda ${c.cost.ordersPerMonth} sipariş, ${c.cost.skus} ürün çeşidi${c.cost.marketplace ? ", pazaryeri yönetimi" : ""}${c.cost.customerService ? ", Almanca müşteri hizmetleri" : ""}${c.cost.accounting ? ", muhasebe" : ""}.`,
     { color: MUTE },

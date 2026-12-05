@@ -12,12 +12,20 @@ import {
   type ReportContent,
 } from "@avrupadasat/core/eligibility";
 import { leadProfile } from "@avrupadasat/core/events";
+import {
+  gtipRules,
+  mergeChecklist,
+  normalizeGtip,
+  percentFromDuty,
+  type TariffSnapshot,
+} from "@avrupadasat/core/import-check";
 import type { Prisma } from "@avrupadasat/db";
 import { encryptField } from "@avrupadasat/db/crypto";
 import { evaluate } from "../content/wizard";
 import { audit } from "./audit";
 import { db } from "./db";
 import { startFollowUp } from "./followups";
+import { lookupTariff } from "./taric";
 import { moveLead } from "./leads";
 import { emit } from "./outbox";
 import { randomToken, sha256 } from "./tokens";
@@ -41,9 +49,71 @@ export function initialAnswers(lead: LeadLike): ReportAnswers {
   };
 }
 
-/** Yanıtlardan türeyen kısımları (kontrol listesi) yeniden üretir */
+/** Yanıtlardan ve GTİP'ten türeyen kısımları (kontrol listesi) yeniden üretir */
 export function withDerived(c: ReportContent): ReportContent {
-  return { ...c, checklist: evaluate(c.answers) };
+  const base = evaluate(c.answers);
+  const g = normalizeGtip(c.product?.gtip ?? "");
+  const extra = g
+    ? gtipRules(g, {
+        consumer: c.answers.buyers !== "B2B",
+        electric: c.answers.electric,
+        battery: c.answers.battery,
+        foodContact: c.answers.foodContact,
+      })
+    : [];
+  return { ...c, checklist: mergeChecklist(base, extra) };
+}
+
+/** GTİP için yerel TARIC verisinden rapora konacak özet; bulunamazsa null */
+export async function tariffFor(gtip: string, now = new Date()): Promise<TariffSnapshot | null> {
+  const g = normalizeGtip(gtip);
+  if (!g) return null;
+  const r = await lookupTariff(g.taric10, now);
+  if (!r.ok) return null;
+  const t = r.result;
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  return {
+    code: t.code,
+    description: cut(t.description, 500),
+    declarable: t.declarable,
+    headline: t.headline ? { duty: t.headline.duty, basis: t.headline.basis } : null,
+    thirdCountryDuty: t.thirdCountryDuty,
+    defence: t.measures
+      .filter((m) => m.group === "defence" && !m.upcoming && m.duty)
+      .slice(0, 10)
+      .map((m) => ({
+        label: cut(`${m.typeLabel}${m.originName ? ` (${m.originName})` : ""}`, 200),
+        duty: cut(m.duty ?? "", 200),
+      })),
+    controls: t.measures
+      .filter((m) => m.group === "control" && !m.upcoming)
+      .slice(0, 15)
+      .map((m) => ({
+        label: cut(m.typeLabel, 300),
+        certificates: cut(m.certificates.map((c) => `${c.code} ${c.text}`.trim()).join("; "), 600),
+      })),
+    dataMonth: t.meta.folder,
+    sourceUrl: t.meta.sourceUrl,
+    lookedUpAt: now.toISOString(),
+  };
+}
+
+/**
+ * Kaydederken GTİP değiştiyse TARIC özetini yeniler; vergi oranı boşsa ve TARIC'teki öne çıkan
+ * oran basit yüzde ise onu doldurur (ekip elle girdiği oranı korur).
+ */
+export async function withTariff(next: ReportContent, prev: ReportContent): Promise<ReportContent> {
+  const gtip = next.product?.gtip ?? "";
+  const g = normalizeGtip(gtip);
+  if (!g) return { ...next, tariff: null };
+  const same = normalizeGtip(prev.product?.gtip ?? "")?.taric10 === g.taric10 && prev.tariff;
+  const tariff = same ? prev.tariff! : await tariffFor(gtip);
+  const pct = percentFromDuty(tariff?.headline?.duty);
+  const customs =
+    next.customs.dutyRatePct === null && pct !== null
+      ? { ...next.customs, dutyRatePct: pct }
+      : next.customs;
+  return { ...next, tariff, customs };
 }
 
 export function initialContent(lead: LeadLike): ReportContent {
@@ -70,6 +140,12 @@ export function initialContent(lead: LeadLike): ReportContent {
       accounting: false,
     },
     summary: "",
+    product: {
+      description: p.success ? (p.data.product ?? "") : "",
+      gtip: p.success ? (p.data.gtip ?? "") : "",
+      material: "",
+      use: "",
+    },
   });
 }
 
@@ -111,19 +187,57 @@ export async function ensureDraft(leadId: string, actorUserId: string) {
   });
 }
 
+export interface ResearchEdit {
+  include: boolean;
+  title: string;
+  finding: string;
+  level: string;
+}
+
+/** Saklanan araştırmaya ekip düzenlemelerini uygular (boş metin eskisini korur) */
+export function applyResearchEdits(
+  research: ReportContent["research"],
+  edits: ResearchEdit[],
+): ReportContent["research"] {
+  if (!research) return research ?? null;
+  const levels = ["gerekli", "muhtemel", "kontrol"] as const;
+  return {
+    ...research,
+    items: research.items.map((it, i) => {
+      const e = edits[i];
+      if (!e) return it;
+      return {
+        ...it,
+        include: e.include,
+        title: e.title.slice(0, 200) || it.title,
+        finding: e.finding.slice(0, 1200) || it.finding,
+        level: (levels as readonly string[]).includes(e.level)
+          ? (e.level as (typeof levels)[number])
+          : it.level,
+      };
+    }),
+  };
+}
+
 export async function saveReport(
   reportId: string,
   input: unknown,
   actorUserId: string,
+  researchEdits: ResearchEdit[] = [],
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const parsed = reportContent.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Rapor alanlarını kontrol edin" };
   const r = await db().eligibilityReport.findUniqueOrThrow({ where: { id: reportId } });
   if (r.status !== "DRAFT") return { ok: false, error: "Gönderilmiş rapor değiştirilemez" };
+  const prev = contentOf(r);
+  const next = await withTariff(
+    { ...parsed.data, research: applyResearchEdits(prev.research, researchEdits) },
+    prev,
+  );
   await db().$transaction(async (tx) => {
     await tx.eligibilityReport.update({
       where: { id: reportId },
-      data: { content: withDerived(parsed.data) as unknown as Prisma.InputJsonValue },
+      data: { content: withDerived(next) as unknown as Prisma.InputJsonValue },
     });
     await audit(
       { actorUserId, action: "report.updated", entity: "EligibilityReport", entityId: reportId },
