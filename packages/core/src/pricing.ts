@@ -95,6 +95,22 @@ export function estimateFormation(
   };
 }
 
+/**
+ * "Yalnız vergi numarası" senaryosu: Türk firması adına Almanya KDV kaydının koordinasyonu (tek seferlik).
+ * TODO(verify): ticari karar bekleniyor — null iken raporda "teklifte belirlenir" yazılır ve bu kalemle
+ * teklif oluşturulamaz (uydurma fiyat yok).
+ */
+export const vatRegistrationService: { oneTimeCents: number | null } = { oneTimeCents: null };
+
+/**
+ * Türkiye → Almanya taşıma varsayılanları. TODO(verify): nakliyeci ve gümrük müşaviri tarifesi gelince
+ * doldurulur. null iken ekip her rapora aldığı fiyatı girer; girilmezse toplamda gösterilmez.
+ */
+export const freightDefaults: {
+  perPalletCents: number | null;
+  brokerPerShipmentCents: number | null;
+} = { perPalletCents: null, brokerPerShipmentCents: null };
+
 /** Pazara Giriş paketinde kuruluş indirimi (%). TODO(verify): ticari karar */
 export const PAZARA_GIRIS_SETUP_DISCOUNT_PCT = 30;
 
@@ -110,8 +126,27 @@ export interface QuoteLine {
 }
 
 /** Teklif kalemleri — site, teklif ve PDF aynı fonksiyonu kullanır */
-export function buildQuoteLines(pkg: PackageCode, form: CompanyForm, pallets = 10): QuoteLine[] {
+export function buildQuoteLines(
+  pkg: PackageCode,
+  form: CompanyForm,
+  pallets = 10,
+  opts: { vatRegistration?: boolean } = {},
+): QuoteLine[] {
   const lines: QuoteLine[] = [];
+  if (opts.vatRegistration) {
+    if (form !== "NONE")
+      throw new RangeError("Vergi kaydı kalemi yalnız şirket kurulmadan seçilir");
+    if (vatRegistrationService.oneTimeCents === null)
+      throw new RangeError("Fiyat listesinde vergi kaydı ücreti tanımlı değil");
+    lines.push({
+      code: "SETUP_VAT",
+      description:
+        "Almanya KDV kaydı koordinasyonu (Türk firması adına): başvuru dosyası, Steuerberater ile kayıt, USt-IdNr. takibi",
+      quantity: 1,
+      unitCents: vatRegistrationService.oneTimeCents,
+      recurring: false,
+    });
+  }
   if (form !== "NONE") {
     const base = packages.BASLANGIC.oneTime[form];
     const label = form === "UG" ? "UG (haftungsbeschränkt)" : "GmbH";

@@ -7,10 +7,12 @@ import {
   viewReport,
 } from "@avrupadasat/core/eligibility";
 import { RESEARCH_TOPICS } from "@avrupadasat/core/import-check";
+import { SCENARIO_NOTES, freightOf } from "@avrupadasat/core/offer";
 import { formatEur } from "@avrupadasat/core/pricing";
 import { Logo } from "@avrupadasat/ui";
 import { fmtDate } from "@/components/AppShell";
 import { contentOf, reportByToken } from "@/server/eligibility";
+import { ScenarioRequest } from "./ScenarioRequest";
 
 export const metadata: Metadata = {
   title: "Avrupa Uygunluk Raporunuz",
@@ -242,6 +244,194 @@ export default async function PublicReport({ params }: { params: Promise<{ token
             Kargo ücretleri ve kuruluş masrafları dahil değildir.
           </p>
         </section>
+        {v.offer && c.offer && (
+          <>
+            <section>
+              <h2>{n()}. Senaryolar ve ilk yıl tahmini maliyet</h2>
+              <p className="muted" style={{ fontSize: 13 }}>
+                Aylık hizmet bedeli üç senaryoda aynıdır; fark şirket kuruluşu veya vergi
+                kaydındadır. İthalat KDV&apos;si dahil değildir (KDV kaydınız varsa genellikle
+                indirilir).
+              </p>
+              <div className="g2" style={{ gap: 12 }}>
+                {v.offer.scenarios.map((x) => (
+                  <div
+                    key={x.code}
+                    className="card"
+                    style={
+                      x.code === c.offer!.recommended
+                        ? { outline: "2px solid var(--red, #c8102e)" }
+                        : {}
+                    }
+                  >
+                    <h3 style={{ marginTop: 0 }}>
+                      {x.name}
+                      {x.code === c.offer!.recommended && (
+                        <>
+                          {" "}
+                          <span className="tag ok">Önerimiz</span>
+                        </>
+                      )}
+                    </h3>
+                    <dl className="kv">
+                      <dt>Hizmet ücreti (tek seferlik)</dt>
+                      <dd>
+                        {x.serviceCents === null
+                          ? "Teklifte belirlenir"
+                          : formatEur(x.serviceCents)}
+                      </dd>
+                      {x.thirdParty.maxCents > 0 && (
+                        <>
+                          <dt>Noter, sicil ve Türkiye masrafları (tahmini)</dt>
+                          <dd>
+                            {formatEur(x.thirdParty.minCents)} – {formatEur(x.thirdParty.maxCents)}
+                          </dd>
+                        </>
+                      )}
+                      <dt>Aylık hizmet bedeli</dt>
+                      <dd>{formatEur(x.monthlyCents)}</dd>
+                      {x.logisticsYearCents > 0 && (
+                        <>
+                          <dt>Yıllık taşıma ve gümrük</dt>
+                          <dd>{formatEur(x.logisticsYearCents)}</dd>
+                        </>
+                      )}
+                      <dt>
+                        <b>İlk yıl toplam (tahmini, KDV hariç)</b>
+                      </dt>
+                      <dd>
+                        <b>
+                          {formatEur(x.firstYear.minCents)}
+                          {x.firstYear.maxCents !== x.firstYear.minCents &&
+                            ` – ${formatEur(x.firstYear.maxCents)}`}
+                        </b>
+                      </dd>
+                    </dl>
+                    {x.capitalNote && (
+                      <p className="muted" style={{ fontSize: 13 }}>
+                        Sermaye: {x.capitalNote}
+                      </p>
+                    )}
+                    {x.missing.length > 0 && (
+                      <p className="muted" style={{ fontSize: 12 }}>
+                        Toplama dahil değil: {x.missing.join(", ")}
+                      </p>
+                    )}
+                    <ul style={{ paddingLeft: 18, fontSize: 14 }}>
+                      {SCENARIO_NOTES[x.code].pros.map((t) => (
+                        <li key={t}>✓ {t}</li>
+                      ))}
+                      {SCENARIO_NOTES[x.code].cons.map((t) => (
+                        <li key={t} className="muted">
+                          – {t}
+                        </li>
+                      ))}
+                    </ul>
+                    <ScenarioRequest token={token} scenario={x.code} />
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section>
+              <h2>{n()}. Taşıma (Türkiye → Almanya deposu)</h2>
+              {(() => {
+                const f = freightOf(c.offer!);
+                return (
+                  <dl className="kv">
+                    <dt>Plan</dt>
+                    <dd>
+                      Yılda {c.offer!.shipmentsPerYear} sevkiyat × {c.offer!.palletsPerShipment}{" "}
+                      palet
+                    </dd>
+                    <dt>Nakliye (palet başı)</dt>
+                    <dd>
+                      {f.perPalletCents === null
+                        ? "Nakliyeci teklifiyle belirlenecek"
+                        : formatEur(f.perPalletCents)}
+                    </dd>
+                    <dt>Gümrük müşaviri (sevkiyat başı)</dt>
+                    <dd>
+                      {f.brokerPerShipmentCents === null
+                        ? "Teklifle belirlenecek"
+                        : formatEur(f.brokerPerShipmentCents)}
+                    </dd>
+                    {c.offer!.transitNote && (
+                      <>
+                        <dt>Tahmini süre</dt>
+                        <dd>{c.offer!.transitNote}</dd>
+                      </>
+                    )}
+                  </dl>
+                );
+              })()}
+            </section>
+            <section>
+              <h2>{n()}. Pazaryeri uygunluğu</h2>
+              {v.offer.marketplaces[0]!.requirements.length > 0 && (
+                <p>
+                  Satışa açılmadan önce pazaryerlerinin isteyeceği bilgiler:{" "}
+                  <b>{v.offer.marketplaces[0]!.requirements.join(" · ")}</b>
+                </p>
+              )}
+              {v.offer.marketplaces.some((m) => m.unit) ? (
+                <table className="tbl" style={{ fontSize: 14 }}>
+                  <thead>
+                    <tr>
+                      <th>Kanal (birim başına)</th>
+                      <th>Net satış</th>
+                      <th>Komisyon</th>
+                      <th>Depo</th>
+                      <th>Kargo</th>
+                      <th>Kâr</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {v.offer.marketplaces.map(
+                      (m) =>
+                        m.unit && (
+                          <tr key={m.code}>
+                            <td>
+                              {m.name} <span className="muted">(%{m.feePct})</span>
+                            </td>
+                            <td>{formatEur(m.unit.netCents, { decimals: true })}</td>
+                            <td>{formatEur(m.unit.feeCents, { decimals: true })}</td>
+                            <td>{formatEur(m.unit.fulfillmentCents, { decimals: true })}</td>
+                            <td>{formatEur(m.unit.shippingCents, { decimals: true })}</td>
+                            <td>
+                              <b>{formatEur(m.unit.profitCents, { decimals: true })}</b>{" "}
+                              <span className="muted">(%{m.unit.marginPct})</span>
+                            </td>
+                          </tr>
+                        ),
+                    )}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="muted">
+                  Satış fiyatı ve birim maliyetinizi paylaşırsanız kanal bazında birim kâr hesabını
+                  ekleriz.
+                </p>
+              )}
+              <p className="muted" style={{ fontSize: 12 }}>
+                Komisyonlar kategoriye göre değişen yaklaşık oranlardır; ödeme ücretleri ve reklam
+                dahil değildir. Birim maliyet ürünün depoya gelmiş maliyetidir.
+              </p>
+            </section>
+            <section>
+              <h2>{n()}. Yol haritası</h2>
+              <ol style={{ paddingLeft: 18 }}>
+                {v.offer.timeline.map((t, i) => (
+                  <li key={i}>
+                    <b>{t.weeks}:</b> {t.title}
+                  </li>
+                ))}
+              </ol>
+              <p className="muted" style={{ fontSize: 12 }}>
+                Süreler tahminidir; noter randevusu ve resmî kurumların işlem süresine bağlıdır.
+              </p>
+            </section>
+          </>
+        )}
         <div className="row" style={{ gap: 12, marginTop: 18 }}>
           <Link className="btn" href="/gorusme-planla">
             Ücretsiz görüşme planla

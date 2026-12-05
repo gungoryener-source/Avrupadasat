@@ -2,7 +2,15 @@ import { afterAll, describe, expect, it } from "vitest";
 import { viewReport } from "@avrupadasat/core/eligibility";
 import type { AiProvider } from "./ai";
 import { db } from "./db";
-import { applyResearchEdits, contentOf, ensureDraft, saveReport, tariffFor } from "./eligibility";
+import {
+  applyResearchEdits,
+  contentOf,
+  ensureDraft,
+  requestScenarioQuote,
+  saveReport,
+  sendReport,
+  tariffFor,
+} from "./eligibility";
 import { allowedHost, researchPrompt, researchReport, sanitizeResearch } from "./import-research";
 import { submitLead } from "./leads";
 import { reportPdf } from "./report-pdf";
@@ -220,5 +228,65 @@ describe.skipIf(!process.env.DATABASE_URL)("rapor: GTİP ve araştırma akışı
     const d = await ensureDraft(lead.leadId, staff.id);
     expect(await researchReport(d.id, staff.id)).toMatchObject({ ok: false });
     expect(researchPrompt(contentOf(d))).toContain("No TARIC data");
+  });
+});
+
+describe.skipIf(!process.env.DATABASE_URL)("rapor: senaryolar ve teklif isteği", () => {
+  const run2 = `off${Date.now()}`;
+  const email2 = `${run2}@firma.com.tr`;
+  afterAll(async () => {
+    await db().lead.deleteMany({ where: { email: email2 } });
+    await db().user.deleteMany({ where: { email: { startsWith: run2 } } });
+  });
+
+  it("yeni raporda varsayılan senaryo; müşteri senaryo için teklif ister, ekip bildirim alır", async () => {
+    const staff = await db().user.create({
+      data: { email: `${run2}-s@ornek.de`, name: "Satış", staffRole: "SALES" },
+    });
+    const lead = await submitLead(
+      {
+        companyName: "Kayseri Mobilya",
+        email: email2,
+        phone: "+90 352 000 00 00",
+        category: "mobilya",
+        consentKvkk: true,
+        profile: { channels: ["amazon"] },
+      },
+      `192.0.2.${Date.now() % 200}`,
+    );
+    if (!lead.ok) throw new Error("talep");
+    const d = await ensureDraft(lead.leadId, staff.id);
+    const c = contentOf(d);
+    expect(c.offer?.recommended).toBe("UG");
+    const v = viewReport(c);
+    expect(v.offer!.scenarios).toHaveLength(3);
+    expect(v.offer!.marketplaces[0]!.requirements).toContain("LUCID ambalaj kayıt numarası");
+
+    await saveReport(d.id, { ...c, summary: "Özet" }, staff.id);
+    const sent = await sendReport(d.id, staff.id);
+    if (!sent.ok) throw new Error(sent.error);
+
+    expect(await requestScenarioQuote("yok", "UG", null)).toMatchObject({ ok: false });
+    expect(await requestScenarioQuote(sent.token, "XYZ", null)).toMatchObject({ ok: false });
+    expect(await requestScenarioQuote(sent.token, "VAT_ONLY", "192.0.2.1")).toEqual({ ok: true });
+    const note = await db().notification.findFirst({
+      where: { userId: staff.id, type: "report.quote_requested" },
+    });
+    expect(note?.title).toContain("Kayseri Mobilya");
+    expect(note?.href).toBe(`/admin/talepler/${lead.leadId}`);
+
+    const pdf = await reportPdf(
+      viewReport(
+        contentOf(await db().eligibilityReport.findUniqueOrThrow({ where: { id: d.id } })),
+      ),
+      {
+        companyName: "Kayseri Mobilya",
+        version: 1,
+        date: new Date(),
+        validUntil: null,
+        draft: false,
+      },
+    );
+    expect(pdf.byteLength).toBeGreaterThan(2000);
   });
 });

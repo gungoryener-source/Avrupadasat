@@ -11,6 +11,7 @@ import {
   type ReportView,
 } from "@avrupadasat/core/eligibility";
 import { RESEARCH_TOPICS } from "@avrupadasat/core/import-check";
+import { SCENARIO_NOTES, freightOf } from "@avrupadasat/core/offer";
 import { formatEur } from "@avrupadasat/core/pricing";
 import { fonts, wrap } from "./pdf";
 
@@ -241,6 +242,93 @@ export async function reportPdf(v: ReportView, m: ReportPdfMeta): Promise<Uint8A
   if (v.monthly.perOrder)
     w.row("Sipariş başına", formatEur(v.monthly.perOrder, { decimals: true }));
   w.text("Kargo ücretleri ve kuruluş masrafları bu tahmine dahil değildir.", { color: MUTE });
+
+  if (v.offer && c.offer) {
+    const o = c.offer;
+    h("Senaryolar ve ilk yıl tahmini maliyet");
+    w.text(
+      "Aylık hizmet bedeli üç senaryoda aynıdır; fark şirket kuruluşu veya vergi kaydındadır. İthalat KDV'si dahil değildir.",
+      { color: MUTE },
+    );
+    for (const x of v.offer.scenarios) {
+      w.gap(4);
+      w.text(`${x.name}${x.code === o.recommended ? "  (Önerimiz)" : ""}`, {
+        bold: true,
+        color: x.code === o.recommended ? RED : INK,
+      });
+      w.row(
+        "Hizmet ücreti (tek seferlik)",
+        x.serviceCents === null ? "Teklifte belirlenir" : formatEur(x.serviceCents),
+      );
+      if (x.thirdParty.maxCents > 0)
+        w.row(
+          "Noter, sicil ve Türkiye masrafları (tahmini)",
+          `${formatEur(x.thirdParty.minCents)} – ${formatEur(x.thirdParty.maxCents)}`,
+        );
+      w.row("Aylık hizmet bedeli", formatEur(x.monthlyCents));
+      if (x.logisticsYearCents > 0)
+        w.row("Yıllık taşıma ve gümrük", formatEur(x.logisticsYearCents));
+      w.row(
+        "İlk yıl toplam (tahmini, KDV hariç)",
+        x.firstYear.maxCents !== x.firstYear.minCents
+          ? `${formatEur(x.firstYear.minCents)} – ${formatEur(x.firstYear.maxCents)}`
+          : formatEur(x.firstYear.minCents),
+      );
+      if (x.capitalNote) w.text(`Sermaye: ${x.capitalNote}`, { size: 8.5, color: MUTE });
+      if (x.missing.length)
+        w.text(`Toplama dahil değil: ${x.missing.join(", ")}`, { size: 8.5, color: MUTE });
+      w.text(`Artıları: ${SCENARIO_NOTES[x.code].pros.join("; ")}`, { size: 8.5 });
+      w.text(`Dikkat: ${SCENARIO_NOTES[x.code].cons.join("; ")}`, { size: 8.5, color: MUTE });
+    }
+
+    h("Taşıma (Türkiye → Almanya deposu)");
+    const f = freightOf(o);
+    w.row("Plan", `Yılda ${o.shipmentsPerYear} sevkiyat × ${o.palletsPerShipment} palet`);
+    w.row(
+      "Nakliye (palet başı)",
+      f.perPalletCents === null ? "Nakliyeci teklifiyle belirlenecek" : formatEur(f.perPalletCents),
+    );
+    w.row(
+      "Gümrük müşaviri (sevkiyat başı)",
+      f.brokerPerShipmentCents === null
+        ? "Teklifle belirlenecek"
+        : formatEur(f.brokerPerShipmentCents),
+    );
+    if (o.transitNote) w.row("Tahmini süre", o.transitNote);
+
+    h("Pazaryeri uygunluğu");
+    const reqs = v.offer.marketplaces[0]?.requirements ?? [];
+    if (reqs.length) w.text(`Pazaryerlerinin isteyeceği bilgiler: ${reqs.join(" · ")}`);
+    const units = v.offer.marketplaces.filter((m) => m.unit);
+    if (units.length) {
+      for (const m of units) {
+        const u = m.unit!;
+        w.row(
+          `${m.name} (%${m.feePct}) — birim kâr`,
+          `${formatEur(u.profitCents, { decimals: true })} (%${u.marginPct})`,
+        );
+        w.text(
+          `Net satış ${formatEur(u.netCents, { decimals: true })} − komisyon ${formatEur(u.feeCents, { decimals: true })} − depo ${formatEur(u.fulfillmentCents, { decimals: true })} − kargo ${formatEur(u.shippingCents, { decimals: true })} − birim maliyet`,
+          { size: 8.5, color: MUTE, indent: 12 },
+        );
+      }
+    } else
+      w.text(
+        "Satış fiyatı ve birim maliyetinizi paylaşırsanız kanal bazında birim kâr hesabını ekleriz.",
+        { color: MUTE },
+      );
+    w.text(
+      "Komisyonlar kategoriye göre değişen yaklaşık oranlardır; ödeme ücretleri ve reklam dahil değildir.",
+      { size: 8.5, color: MUTE },
+    );
+
+    h("Yol haritası");
+    v.offer.timeline.forEach((t, i) => w.text(`${i + 1}. ${t.weeks}: ${t.title}`));
+    w.text("Süreler tahminidir; noter randevusu ve resmî kurumların işlem süresine bağlıdır.", {
+      size: 8.5,
+      color: MUTE,
+    });
+  }
 
   w.heading("Önemli not");
   w.text(REPORT_DISCLAIMER, { size: 8.5, color: MUTE });

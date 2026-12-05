@@ -7,6 +7,7 @@ import {
   viewReport,
 } from "@avrupadasat/core/eligibility";
 import { RESEARCH_TOPICS } from "@avrupadasat/core/import-check";
+import { SCENARIOS } from "@avrupadasat/core/offer";
 import { formatEur } from "@avrupadasat/core/pricing";
 import { fmtDate } from "@/components/AppShell";
 import { Submit } from "@/components/Submit";
@@ -346,6 +347,152 @@ export default async function ReportEditor({
           </div>
           <p className="muted" style={{ fontSize: 13 }}>
             Tahmin: {formatEur(v.monthly.total)}/ay ({v.packageName})
+          </p>
+        </fieldset>
+
+        <fieldset className="card" disabled={!draft} id="teklif">
+          <legend>Teklif senaryoları, taşıma ve birim ekonomi</legend>
+          <div className="field">
+            <label htmlFor="offerRecommended">Önerilen senaryo</label>
+            <select
+              id="offerRecommended"
+              name="offerRecommended"
+              defaultValue={c.offer?.recommended ?? ""}
+            >
+              <option value="">— Senaryo bölümü gösterilmesin —</option>
+              {Object.entries(SCENARIOS).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="g2">
+            <div className="field">
+              <label htmlFor="shipmentsPerYear">Yıllık sevkiyat (TR → DE)</label>
+              <input
+                id="shipmentsPerYear"
+                name="shipmentsPerYear"
+                type="number"
+                min={0}
+                defaultValue={c.offer?.shipmentsPerYear ?? 4}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="palletsPerShipment">Sevkiyat başına palet</label>
+              <input
+                id="palletsPerShipment"
+                name="palletsPerShipment"
+                type="number"
+                min={0}
+                defaultValue={c.offer?.palletsPerShipment ?? 5}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="freightPerPallet">Nakliye, palet başı € (nakliyeci teklifi)</label>
+              <input
+                id="freightPerPallet"
+                name="freightPerPallet"
+                inputMode="decimal"
+                placeholder="boş = bilinmiyor"
+                defaultValue={
+                  c.offer?.freightPerPalletCents == null ? "" : euro(c.offer.freightPerPalletCents)
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="brokerPerShipment">Gümrük müşaviri, sevkiyat başı €</label>
+              <input
+                id="brokerPerShipment"
+                name="brokerPerShipment"
+                inputMode="decimal"
+                placeholder="boş = bilinmiyor"
+                defaultValue={
+                  c.offer?.brokerPerShipmentCents == null
+                    ? ""
+                    : euro(c.offer.brokerPerShipmentCents)
+                }
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="transitNote">Taşıma süresi (nakliyeciden)</label>
+              <input
+                id="transitNote"
+                name="transitNote"
+                maxLength={100}
+                placeholder="ör. 5–7 iş günü"
+                defaultValue={c.offer?.transitNote ?? ""}
+              />
+            </div>
+          </div>
+          <div className="g2">
+            <div className="field">
+              <label htmlFor="sellGross">Almanya satış fiyatı € (KDV dahil)</label>
+              <input
+                id="sellGross"
+                name="sellGross"
+                inputMode="decimal"
+                defaultValue={euro(c.offer?.sellGrossCents ?? 0)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="unitCost">Birim maliyet € (depoya gelmiş)</label>
+              <input
+                id="unitCost"
+                name="unitCost"
+                inputMode="decimal"
+                defaultValue={euro(c.offer?.unitCostCents ?? 0)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="shipToBuyer">Alıcıya kargo € (net)</label>
+              <input
+                id="shipToBuyer"
+                name="shipToBuyer"
+                inputMode="decimal"
+                defaultValue={euro(c.offer?.shipToBuyerCents ?? 0)}
+              />
+            </div>
+          </div>
+          {v.offer && (
+            <table className="tbl" style={{ fontSize: 13, marginTop: 8 }}>
+              <thead>
+                <tr>
+                  <th>Senaryo</th>
+                  <th>Hizmet</th>
+                  <th>Aylık</th>
+                  <th>İlk yıl (tahmini)</th>
+                  <th>Eksik kalem</th>
+                </tr>
+              </thead>
+              <tbody>
+                {v.offer.scenarios.map((x) => (
+                  <tr key={x.code}>
+                    <td>
+                      {x.name}
+                      {x.code === c.offer?.recommended && (
+                        <>
+                          {" "}
+                          <span className="tag ok">Önerilen</span>
+                        </>
+                      )}
+                    </td>
+                    <td>{x.serviceCents === null ? "—" : formatEur(x.serviceCents)}</td>
+                    <td>{formatEur(x.monthlyCents)}</td>
+                    <td>
+                      {formatEur(x.firstYear.minCents)}
+                      {x.firstYear.maxCents !== x.firstYear.minCents &&
+                        ` – ${formatEur(x.firstYear.maxCents)}`}
+                    </td>
+                    <td className="muted">{x.missing.join(", ") || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="muted" style={{ fontSize: 12 }}>
+            Fiyatı girilmeyen kalemler toplama katılmaz ve müşteriye &quot;teklifte belirlenir&quot;
+            olarak gösterilir. İthalat KDV&apos;si toplamlara dahil değildir.
           </p>
         </fieldset>
 

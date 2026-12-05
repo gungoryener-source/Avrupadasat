@@ -15,6 +15,15 @@ import {
   tariffSnapshot,
   type ImportStep,
 } from "./import-check";
+import {
+  marketplaceFit,
+  offerInput,
+  scenarioCosts,
+  timeline,
+  type MarketplaceFit,
+  type ScenarioCost,
+  type TimelineStep,
+} from "./offer";
 import { estimateMonthly, packages, type Estimate, type PackageCode } from "./pricing";
 
 /** Almanya ithalat KDV'si (Einfuhrumsatzsteuer) genel oranı (%). İndirimli oran (%7) ürüne bağlı. */
@@ -172,6 +181,8 @@ export const reportContent = z.object({
   tariff: tariffSnapshot.nullable().optional(),
   /** Yapay zekâ araştırması (ekip onaylı maddeler müşteriye görünür) */
   research: research.nullable().optional(),
+  /** Teklif senaryoları girdileri (isteğe bağlı; yoksa senaryo bölümü gösterilmez) */
+  offer: offerInput.nullable().optional(),
 });
 export type ReportContent = z.infer<typeof reportContent>;
 
@@ -185,6 +196,12 @@ export interface ReportView {
   steps: ImportStep[];
   /** Müşteriye gösterilecek araştırma maddeleri (ekip onaylı) */
   findings: NonNullable<ReportContent["research"]>["items"];
+  /** Senaryolar, pazaryeri uygunluğu ve zaman çizelgesi (offer girildiyse) */
+  offer: {
+    scenarios: ScenarioCost[];
+    marketplaces: MarketplaceFit[];
+    timeline: TimelineStep[];
+  } | null;
 }
 
 /** Saklanan içerikten gösterim için hesaplanan değerler (PDF, sayfa ve e-posta aynı kaynaktan) */
@@ -200,5 +217,22 @@ export function viewReport(content: ReportContent): ReportView {
       stockInGermany: content.answers.stockInGermany,
     }),
     findings: (content.research?.items ?? []).filter((i) => i.include),
+    offer: content.offer
+      ? {
+          scenarios: scenarioCosts(
+            content.offer,
+            content.cost,
+            content.customs.goodsValueCents > 0
+              ? estimateCustoms(content.customs).dutyCents
+              : undefined,
+          ),
+          marketplaces: marketplaceFit(
+            content.offer,
+            content.checklist.map((i) => i.id),
+            content.cost.ordersPerMonth,
+          ),
+          timeline: timeline(content.offer.recommended, content.cost.marketplace),
+        }
+      : null,
   };
 }

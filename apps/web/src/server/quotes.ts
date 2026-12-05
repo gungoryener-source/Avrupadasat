@@ -58,9 +58,13 @@ export async function createQuote(args: {
   packageCode: PackageCode;
   companyForm: CompanyForm;
   pallets?: number;
+  /** Şirket kurulmadan Almanya KDV kaydı kalemi (yalnız companyForm NONE ile) */
+  vatRegistration?: boolean;
   actorUserId: string;
 }): Promise<Quote> {
-  const lines = buildQuoteLines(args.packageCode, args.companyForm, args.pallets);
+  const lines = buildQuoteLines(args.packageCode, args.companyForm, args.pallets, {
+    vatRegistration: args.vatRegistration,
+  });
   const totals = quoteTotals(lines);
   for (let attempt = 0; attempt < 3; attempt++) {
     try {

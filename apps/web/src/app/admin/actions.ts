@@ -54,11 +54,24 @@ export async function createQuoteAction(fd: FormData) {
     .object({
       leadId: z.string().min(1),
       packageCode: z.enum(["BASLANGIC", "OPERASYON", "PAZARA_GIRIS"]),
-      companyForm: z.enum(["UG", "GMBH", "NONE"]),
+      companyForm: z.enum(["UG", "GMBH", "NONE", "VAT"]),
       pallets: z.coerce.number().int().min(0).max(10_000),
     })
     .parse(Object.fromEntries(fd));
-  const q = await createQuote({ ...input, actorUserId: s.userId });
+  const vat = input.companyForm === "VAT";
+  let q;
+  try {
+    q = await createQuote({
+      ...input,
+      companyForm: input.companyForm === "VAT" ? "NONE" : input.companyForm,
+      vatRegistration: vat,
+      actorUserId: s.userId,
+    });
+  } catch (e) {
+    if (e instanceof RangeError)
+      redirect(`/admin/talepler/${input.leadId}?hata=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
   redirect(`/admin/teklifler/${q.id}`);
 }
 

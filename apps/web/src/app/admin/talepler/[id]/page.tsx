@@ -2,7 +2,7 @@ import { PACKAGE_LABEL } from "@/server/labels";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LEAD_CHANNEL_LABEL, LEAD_EXPORT_STATUS_LABEL, leadProfile } from "@avrupadasat/core";
-import { formatEur } from "@avrupadasat/core/pricing";
+import { formatEur, vatRegistrationService } from "@avrupadasat/core/pricing";
 import { fmtDate } from "@/components/AppShell";
 import { Submit } from "@/components/Submit";
 import { nowMs } from "@/server/clock";
@@ -289,6 +289,11 @@ export default async function LeadDetail({
               <option value="UG">UG</option>
               <option value="GMBH">GmbH</option>
               <option value="NONE">Kuruluş yok (Türk firmasıyla)</option>
+              <option value="VAT" disabled={vatRegistrationService.oneTimeCents === null}>
+                Kuruluş yok + Alman vergi kaydı
+                {vatRegistrationService.oneTimeCents === null &&
+                  " (fiyat listesinde tanımlı değil)"}
+              </option>
             </select>
           </div>
           <div className="field">

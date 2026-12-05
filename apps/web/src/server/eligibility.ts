@@ -19,12 +19,14 @@ import {
   percentFromDuty,
   type TariffSnapshot,
 } from "@avrupadasat/core/import-check";
+import { SCENARIOS } from "@avrupadasat/core/offer";
 import type { Prisma } from "@avrupadasat/db";
 import { encryptField } from "@avrupadasat/db/crypto";
 import { evaluate } from "../content/wizard";
 import { audit } from "./audit";
 import { db } from "./db";
 import { startFollowUp } from "./followups";
+import { notifyStaff } from "./notifications";
 import { lookupTariff } from "./taric";
 import { moveLead } from "./leads";
 import { emit } from "./outbox";
@@ -140,6 +142,17 @@ export function initialContent(lead: LeadLike): ReportContent {
       accounting: false,
     },
     summary: "",
+    offer: {
+      recommended: answers.stockInGermany && consumer ? "UG" : "VAT_ONLY",
+      shipmentsPerYear: 4,
+      palletsPerShipment: 5,
+      freightPerPalletCents: null,
+      brokerPerShipmentCents: null,
+      transitNote: "",
+      sellGrossCents: 0,
+      unitCostCents: 0,
+      shipToBuyerCents: 0,
+    },
     product: {
       description: p.success ? (p.data.product ?? "") : "",
       gtip: p.success ? (p.data.gtip ?? "") : "",
@@ -313,4 +326,44 @@ export async function reportByToken(token: string, markViewed = false) {
   if (markViewed && !r.viewedAt)
     await db().eligibilityReport.update({ where: { id: r.id }, data: { viewedAt: new Date() } });
   return r;
+}
+
+/**
+ * Müşteri rapor sayfasından "bu senaryo için teklif iste": ekip bildirim (ve e-posta) alır,
+ * talebe ait denetim kaydı yazılır. Teklif ekip tarafından hazırlanır (fiyatı belirsiz kalem olabilir).
+ */
+export async function requestScenarioQuote(
+  token: string,
+  scenario: string,
+  ip: string | null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const r = await reportByToken(token);
+  if (!r) return { ok: false, error: "Rapor bağlantısı geçersiz veya süresi dolmuş" };
+  if (!(scenario in SCENARIOS)) return { ok: false, error: "Senaryo seçin" };
+  const code = scenario as keyof typeof SCENARIOS;
+  const name = SCENARIOS[code];
+  await db().$transaction(async (tx) => {
+    await audit(
+      {
+        action: "report.quote_requested",
+        entity: "EligibilityReport",
+        entityId: r.id,
+        meta: { scenario: code, leadId: r.lead.id },
+        ip,
+      },
+      tx,
+    );
+    await notifyStaff(
+      "quote.write",
+      {
+        type: "report.quote_requested",
+        title: `${r.lead.companyName} teklif istedi: ${name}`,
+        body: `Uygunluk raporu (sürüm ${r.version}) üzerinden "${name}" senaryosu için teklif istendi.`,
+        href: `/admin/talepler/${r.lead.id}`,
+        email: true,
+      },
+      tx,
+    );
+  });
+  return { ok: true };
 }

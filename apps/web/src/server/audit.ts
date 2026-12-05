@@ -26,6 +26,7 @@ export type AuditAction =
   | "report.created"
   | "report.updated"
   | "report.researched"
+  | "report.quote_requested"
   | "report.sent"
   | "quote.accepted"
   | "tenant.created"

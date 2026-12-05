@@ -20,6 +20,25 @@ const int = (v: FormDataEntryValue | null) => {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 };
 const on = (fd: FormData, k: string) => fd.get(k) === "on";
+/** Boş alan → null (fiyat bilinmiyor), aksi halde cent */
+const eurOrNull = (v: FormDataEntryValue | null) =>
+  String(v ?? "").trim() === "" ? null : eurToCents(v);
+
+function offerFromForm(fd: FormData) {
+  const rec = String(fd.get("offerRecommended") ?? "");
+  if (!["VAT_ONLY", "UG", "GMBH"].includes(rec)) return null;
+  return {
+    recommended: rec,
+    shipmentsPerYear: int(fd.get("shipmentsPerYear")),
+    palletsPerShipment: int(fd.get("palletsPerShipment")),
+    freightPerPalletCents: eurOrNull(fd.get("freightPerPallet")),
+    brokerPerShipmentCents: eurOrNull(fd.get("brokerPerShipment")),
+    transitNote: String(fd.get("transitNote") ?? "").trim(),
+    sellGrossCents: eurToCents(fd.get("sellGross")),
+    unitCostCents: eurToCents(fd.get("unitCost")),
+    shipToBuyerCents: eurToCents(fd.get("shipToBuyer")),
+  };
+}
 
 /** Düzenleme formu → core/eligibility reportContent biçimi (doğrulama saveReport'ta) */
 function contentFromForm(fd: FormData) {
@@ -61,6 +80,7 @@ function contentFromForm(fd: FormData) {
       material: String(fd.get("material") ?? "").trim(),
       use: String(fd.get("productUse") ?? "").trim(),
     },
+    offer: offerFromForm(fd),
   };
 }
 
