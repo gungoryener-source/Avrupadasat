@@ -34,16 +34,16 @@ fi
 
 if [ "${RESET_DB:-0}" = 1 ]; then
   echo "• Veritabanı yedeklenip sıfırlanıyor (demo verisi silinir)"
-  /usr/local/bin/avrupadasat-yedek 2>/dev/null || docker compose exec -T db pg_dump -U avrupadasat --format=custom avrupadasat > "/root/son-demo-$(date +%F).dump"
-  docker compose stop web worker
-  docker compose exec -T db psql -U avrupadasat -d postgres -c "DROP DATABASE avrupadasat WITH (FORCE);" -c "CREATE DATABASE avrupadasat OWNER avrupadasat;"
+  /usr/local/bin/avrupadasat-yedek 2>/dev/null || docker compose --env-file .env.production exec -T db pg_dump -U avrupadasat --format=custom avrupadasat > "/root/son-demo-$(date +%F).dump"
+  docker compose --env-file .env.production stop web worker
+  docker compose --env-file .env.production exec -T db psql -U avrupadasat -d postgres -c "DROP DATABASE avrupadasat WITH (FORCE);" -c "CREATE DATABASE avrupadasat OWNER avrupadasat;"
 fi
 
 DEMO=0 bash ./setup.sh "$DOMAIN"
 if [ "${RESET_DB:-0}" = 1 ]; then
   echo "• İlk yönetici oluşturuluyor"
-  docker compose build seed >/dev/null
-  docker compose --profile seed run --rm seed \
+  docker compose --env-file .env.production build seed >/dev/null
+  docker compose --env-file .env.production --profile seed run --rm seed \
     pnpm --filter @avrupadasat/web exec tsx scripts/create-admin.ts "$ADMIN_EMAIL" "$ADMIN_NAME"
 fi
 echo "YAYINDA → https://$DOMAIN  (yönlenen: $R)"

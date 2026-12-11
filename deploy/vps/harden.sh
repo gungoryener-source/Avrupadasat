@@ -27,8 +27,8 @@ set -euo pipefail
 cd "$DIR"
 mkdir -p /root/yedek && chmod 700 /root/yedek
 D=\$(date +%F)
-docker compose exec -T db pg_dump -U avrupadasat --format=custom avrupadasat > /root/yedek/db-\$D.dump
-docker compose exec -T web tar czf - -C /data/storage . > /root/yedek/belgeler-\$D.tgz
+docker compose --env-file .env.production exec -T db pg_dump -U avrupadasat --format=custom avrupadasat > /root/yedek/db-\$D.dump
+docker compose --env-file .env.production exec -T web tar czf - -C /data/storage . > /root/yedek/belgeler-\$D.tgz
 chmod 600 /root/yedek/*
 find /root/yedek -type f -mtime +14 -delete
 echo "\$(date -Is) yedek tamam: \$(du -sh /root/yedek | cut -f1)"
@@ -48,7 +48,7 @@ if [ ! -f /etc/docker/daemon.json ]; then
   echo "• Docker günlük sınırı (10 MB × 3) — Docker yeniden başlar"
   echo '{"log-driver":"json-file","log-opts":{"max-size":"10m","max-file":"3"}}' > /etc/docker/daemon.json
   systemctl restart docker
-  docker compose up -d >/dev/null
+  docker compose --env-file .env.production up -d >/dev/null
 fi
 
 echo "• İlk yedek alınıyor"

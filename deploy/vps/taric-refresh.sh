@@ -26,5 +26,5 @@ mv taric-data.new taric-data
 rm -rf taric-data.old
 
 grep -q '^TARIC_DIR=' "$ENVF" || echo 'TARIC_DIR=/data/taric' >> "$ENVF"
-docker compose up -d --force-recreate web >/dev/null
+docker compose --env-file .env.production up -d --force-recreate web >/dev/null
 echo "• Tamam: $(grep -o '"folder": *"[^"]*"' taric-data/meta.json) — $n fasıl"

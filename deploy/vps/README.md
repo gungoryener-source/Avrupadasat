@@ -35,7 +35,7 @@ sudo bash deploy/vps/harden.sh
 - Her gece 03:15: veritabanı (`pg_dump`) ve yüklenen belgeler → `/root/yedek` (14 gün saklanır)
 - Her ayın 3'ü 04:20: TARIC verisi yenilenir (`taric-refresh.sh`; imaj yeniden derlenmez,
   yeni veri doğrulanmadan eskisinin yerine geçmez). Elle: `sudo bash deploy/vps/taric-refresh.sh`
-- Geri yükleme: `docker compose exec -T db pg_restore -U avrupadasat -d avrupadasat --clean < /root/yedek/db-TARİH.dump`
+- Geri yükleme: `docker compose --env-file .env.production exec -T db pg_restore -U avrupadasat -d avrupadasat --clean < /root/yedek/db-TARİH.dump`
 - TODO(verify): yedeklerin sunucu dışı kopyası (IONOS snapshot / HiDrive) ve düzenli geri yükleme testi.
 
 **SSH'yi anahtarla girişe çevirmek** (kilitlenmemek için sırayla, elle):
@@ -55,7 +55,7 @@ MAIL_FROM="Avrupadasat <info@avrupadasat.com>"
 OPS_EMAIL=info@avrupadasat.com
 ```
 
-Ardından `docker compose up -d --force-recreate web worker`.
+Ardından `docker compose --env-file .env.production up -d --force-recreate web worker`.
 
 ## Virüs taraması (isteğe bağlı, ~1,5 GB bellek)
 
@@ -78,7 +78,7 @@ sudo RESET_DB=1 ADMIN_EMAIL=info@avrupadasat.com ADMIN_NAME="Ad Soyad" bash depl
 
 `launch.sh`: demo modunu ve 2FA istisnasını kapatır, `www.` ve eski test adresini ana adrese
 yönlendirir, "çok yakında" sayfasını kaldırır. `golive-check.sh` engel bulursa ayarları geri alıp durur
-(`FORCE=1` ile zorlanabilir). Ek yönetici: `docker compose --profile seed run --rm seed pnpm --filter
+(`FORCE=1` ile zorlanabilir). Ek yönetici: `docker compose --env-file .env.production --profile seed run --rm seed pnpm --filter
 @avrupadasat/web exec tsx scripts/create-admin.ts ad@alan.com "Ad Soyad"`.
 
 ## Yedek
