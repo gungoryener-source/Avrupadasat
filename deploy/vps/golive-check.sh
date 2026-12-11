@@ -47,7 +47,8 @@ systemctl is-active --quiet fail2ban 2>/dev/null && ok "fail2ban çalışıyor" 
 [ -f /etc/cron.d/avrupadasat ] && ok "Yedek ve bakım görevleri kurulu" || fail "Yedekleme kurulu değil (harden.sh)"
 last=$(find /root/yedek -name 'db-*.dump' -mtime -2 2>/dev/null | head -1)
 [ -n "$last" ] && ok "Son 2 günde yedek var: $(basename "$last")" || warn "Son 2 günde veritabanı yedeği yok"
-if grep -qE '^\s*PasswordAuthentication\s+no' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null; then ok "SSH parola ile giriş kapalı"; else warn "SSH parola ile girişe açık (README: anahtarla giriş)"; fi
+# Etkin ayar (sshd -T): birden çok dosyada çelişen satır olabilir, ilk eşleşen geçerlidir
+if sshd -T 2>/dev/null | grep -qi '^passwordauthentication no'; then ok "SSH parola ile giriş kapalı"; else warn "SSH parola ile girişe açık (README: anahtarla giriş)"; fi
 
 echo "Canlı adres: $(v SITE_URL)"
 H=$(curl -fsSI --max-time 15 "$(v SITE_URL)" 2>/dev/null || true)
