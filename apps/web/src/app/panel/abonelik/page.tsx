@@ -119,6 +119,9 @@ export default async function SubscriptionPage() {
             )}
           </Card>
           <Card title="Faturalar ve ödeme geçmişi" pad={false}>
+            <p style={{ margin: "12px 16px 0", fontSize: 14 }}>
+              <Link href="/panel/faturalar">Tüm faturalar ve OSS satış raporu (CSV) →</Link>
+            </p>
             {invoices.length === 0 ? (
               <EmptyState
                 title="Fatura yok"
