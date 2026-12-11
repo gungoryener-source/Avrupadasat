@@ -32,7 +32,11 @@ export interface TaricMeta {
   licence: string;
 }
 
-const DIR = path.join(process.cwd(), "data", "taric");
+/**
+ * Veri klasörü: TARIC_DIR tanımlıysa oradan (sunucuda aylık yenilenen veri, deploy/vps/taric-refresh.sh),
+ * değilse imaja gömülü apps/web/data/taric.
+ */
+const DIR = process.env.TARIC_DIR?.trim() || path.join(process.cwd(), "data", "taric");
 const cache = new Map<string, Promise<unknown>>();
 
 function load<T>(rel: string): Promise<T> {

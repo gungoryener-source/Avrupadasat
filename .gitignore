@@ -19,3 +19,4 @@ next-env.d.ts
 
 # VPS: setup.sh üretir
 deploy/vps/sites/
+deploy/vps/taric-data*

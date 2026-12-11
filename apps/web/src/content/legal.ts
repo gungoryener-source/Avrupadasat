@@ -83,7 +83,7 @@ export const legal: ContentPage[] = [
     sections: [
       {
         h2: "Sorumlu",
-        paragraphs: [`${CONTROLLER}. Veri koruma görevlisi: ${or(c.dpo, "[varsa]")}.`],
+        paragraphs: [`${CONTROLLER}.${c.dpo ? ` Veri koruma görevlisi: ${c.dpo}.` : ""}`],
       },
       {
         h2: "Barındırma",

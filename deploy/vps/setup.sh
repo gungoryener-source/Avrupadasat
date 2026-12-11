@@ -58,6 +58,17 @@ CADDY
 else
   rm -f sites/coming-soon.caddy
 fi
+# Eski/ek adresleri ana adrese yönlendir (ör. REDIRECT_HOSTS="www.avrupadasat.com, test.avrupadasat.com")
+if [ -n "${REDIRECT_HOSTS:-}" ]; then
+  cat > sites/redirects.caddy <<CADDY
+${REDIRECT_HOSTS} {
+	redir https://${SITE_HOST}{uri} permanent
+}
+CADDY
+else
+  rm -f sites/redirects.caddy
+fi
+mkdir -p taric-data
 
 echo "• Güvenlik duvarı: 22, 80, 443"
 if command -v ufw >/dev/null; then ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw --force enable >/dev/null || true; fi
@@ -75,6 +86,10 @@ for t in web worker migrate $([ "$DEMO" = 1 ] && echo seed); do docker compose b
 docker compose up -d db
 docker compose run --rm migrate
 [ "$DEMO" = 1 ] && docker compose --profile seed run --rm seed
+if [ "${SCANNER:-}" = clamav ]; then
+  echo "• Virüs tarayıcı (ClamAV) başlatılıyor"
+  docker compose --profile scan up -d clamav
+fi
 docker compose up -d web worker
 docker compose up -d --force-recreate caddy
 

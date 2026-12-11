@@ -72,7 +72,8 @@ services:
       args: *build-args
     image: avrupadasat-web:local
     environment: { PORT: 3000, STORAGE_DIR: /data/storage }
-    volumes: [storage:/data/storage]
+    # taric-data: aylık yenilenen TARIC verisi (taric-refresh.sh); TARIC_DIR=/data/taric ile kullanılır
+    volumes: [storage:/data/storage, ./taric-data:/data/taric:ro]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -90,6 +91,17 @@ services:
     read_only: true
     cap_drop: [ALL]
     depends_on: { web: { condition: service_started } }
+
+  # Virüs tarayıcı (isteğe bağlı, ~1,5 GB bellek): SCANNER=clamav ile setup.sh başlatır
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    profiles: [scan]
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      retries: 10
+      start_period: 300s
 
   caddy:
     image: caddy:2
