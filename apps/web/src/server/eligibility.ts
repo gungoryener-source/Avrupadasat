@@ -19,6 +19,7 @@ import {
   percentFromDuty,
   type TariffSnapshot,
 } from "@avrupadasat/core/import-check";
+import { isDemo } from "@avrupadasat/core/demo";
 import { SCENARIOS } from "@avrupadasat/core/offer";
 import type { Prisma } from "@avrupadasat/db";
 import { encryptField } from "@avrupadasat/db/crypto";
@@ -279,6 +280,13 @@ export async function sendReport(
     if (r.status !== "DRAFT") return { ok: false as const, error: "Rapor zaten gönderildi" };
     const c = contentOf(r);
     if (!c.summary.trim()) return { ok: false as const, error: "Göndermeden önce özet yazın" };
+    // Demo sağlayıcının ürettiği bulgular gerçek müşteriye gitmez (yalnız demo ortamında izinli)
+    if (c.research?.demo && c.research.items.some((i) => i.include) && !isDemo())
+      return {
+        ok: false as const,
+        error:
+          "Demo araştırma bulguları müşteriye gönderilemez: işaretleri kaldırın veya gerçek yapay zekâ anahtarıyla yeniden araştırın",
+      };
     const upd = await tx.eligibilityReport.updateMany({
       where: { id: reportId, status: "DRAFT" },
       data: {

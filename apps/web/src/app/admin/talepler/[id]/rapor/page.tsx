@@ -6,7 +6,7 @@ import {
   REPORT_DISCLAIMER,
   viewReport,
 } from "@avrupadasat/core/eligibility";
-import { RESEARCH_TOPICS } from "@avrupadasat/core/import-check";
+import { RESEARCH_TOPICS, normalizeGtip } from "@avrupadasat/core/import-check";
 import { SCENARIOS } from "@avrupadasat/core/offer";
 import { formatEur } from "@avrupadasat/core/pricing";
 import { fmtDate } from "@/components/AppShell";
@@ -189,7 +189,9 @@ export default async function ReportEditor({
           ) : (
             c.product?.gtip && (
               <p className="alert-err" style={{ fontSize: 13 }}>
-                GTİP tarife verisinde bulunamadı; numarayı kontrol edin.
+                {normalizeGtip(c.product.gtip)
+                  ? "GTİP tarife verisinde bulunamadı; numarayı kontrol edin."
+                  : "GTİP biçimi geçersiz: 4–12 rakam girin (nokta ve boşluk olabilir)."}
               </p>
             )
           )}

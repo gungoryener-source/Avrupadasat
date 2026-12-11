@@ -212,6 +212,40 @@ describe.skipIf(!process.env.DATABASE_URL)("rapor: GTİP ve araştırma akışı
     expect(pdf.byteLength).toBeGreaterThan(2000);
   });
 
+  it("demo araştırma bulgusu işaretliyse rapor gönderilmez (demo ortamı dışında)", async () => {
+    const staff = await db().user.findFirstOrThrow({ where: { email: `${run}-s@ornek.de` } });
+    const lead = await submitLead(
+      {
+        companyName: "Demo Bulgu",
+        email,
+        phone: "+90 212 000 00 01",
+        category: "tekstil",
+        consentKvkk: true,
+        profile: { gtip: "6302" },
+      },
+      `198.51.100.${(Date.now() + 3) % 200}`,
+    );
+    if (!lead.ok) throw new Error("talep");
+    const d = await ensureDraft(lead.leadId, staff.id);
+    expect(await researchReport(d.id, staff.id, (await import("./ai")).mockProvider)).toMatchObject(
+      { ok: true },
+    );
+    const c = contentOf(await db().eligibilityReport.findUniqueOrThrow({ where: { id: d.id } }));
+    await saveReport(d.id, { ...c, summary: "Özet" }, staff.id, [
+      { include: true, title: "", finding: "", level: "kontrol" },
+    ]);
+    const prev = process.env.DEMO_ENVIRONMENT;
+    delete process.env.DEMO_ENVIRONMENT;
+    try {
+      expect(await sendReport(d.id, staff.id)).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("Demo araştırma"),
+      });
+    } finally {
+      if (prev !== undefined) process.env.DEMO_ENVIRONMENT = prev;
+    }
+  });
+
   it("ürün bilgisi yoksa araştırma başlamaz", async () => {
     const staff = await db().user.findFirstOrThrow({ where: { email: `${run}-s@ornek.de` } });
     const lead = await submitLead(

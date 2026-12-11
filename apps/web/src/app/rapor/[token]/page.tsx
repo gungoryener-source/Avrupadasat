@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import {
   CHANNELS,
   COMPANY_MODELS,
@@ -28,18 +29,8 @@ const LEVEL = {
 export default async function PublicReport({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const r = await reportByToken(token, true);
-  if (!r)
-    return (
-      <main className="wrap" style={{ maxWidth: 820, padding: "36px 20px" }}>
-        <Logo />
-        <div className="card" style={{ marginTop: 24 }}>
-          <h1 style={{ marginTop: 0 }}>Rapor bulunamadı</h1>
-          <p className="muted">
-            Bağlantının süresi dolmuş veya geçersiz olabilir. Yeni bir bağlantı için bize yazın.
-          </p>
-        </div>
-      </main>
-    );
+  // Geçersiz/süresi dolmuş bağlantı: 404 durum kodu (not-found.tsx aynı mesajı gösterir)
+  if (!r) notFound();
   const v = viewReport(contentOf(r));
   const c = v.content;
   let sec = 0;
@@ -374,38 +365,40 @@ export default async function PublicReport({ params }: { params: Promise<{ token
                 </p>
               )}
               {v.offer.marketplaces.some((m) => m.unit) ? (
-                <table className="tbl" style={{ fontSize: 14 }}>
-                  <thead>
-                    <tr>
-                      <th>Kanal (birim başına)</th>
-                      <th>Net satış</th>
-                      <th>Komisyon</th>
-                      <th>Depo</th>
-                      <th>Kargo</th>
-                      <th>Kâr</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {v.offer.marketplaces.map(
-                      (m) =>
-                        m.unit && (
-                          <tr key={m.code}>
-                            <td>
-                              {m.name} <span className="muted">(%{m.feePct})</span>
-                            </td>
-                            <td>{formatEur(m.unit.netCents, { decimals: true })}</td>
-                            <td>{formatEur(m.unit.feeCents, { decimals: true })}</td>
-                            <td>{formatEur(m.unit.fulfillmentCents, { decimals: true })}</td>
-                            <td>{formatEur(m.unit.shippingCents, { decimals: true })}</td>
-                            <td>
-                              <b>{formatEur(m.unit.profitCents, { decimals: true })}</b>{" "}
-                              <span className="muted">(%{m.unit.marginPct})</span>
-                            </td>
-                          </tr>
-                        ),
-                    )}
-                  </tbody>
-                </table>
+                <div className="tbl-wrap">
+                  <table className="tbl" style={{ fontSize: 14 }}>
+                    <thead>
+                      <tr>
+                        <th>Kanal (birim başına)</th>
+                        <th>Net satış</th>
+                        <th>Komisyon</th>
+                        <th>Depo</th>
+                        <th>Kargo</th>
+                        <th>Kâr</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {v.offer.marketplaces.map(
+                        (m) =>
+                          m.unit && (
+                            <tr key={m.code}>
+                              <td>
+                                {m.name} <span className="muted">(%{m.feePct})</span>
+                              </td>
+                              <td>{formatEur(m.unit.netCents, { decimals: true })}</td>
+                              <td>{formatEur(m.unit.feeCents, { decimals: true })}</td>
+                              <td>{formatEur(m.unit.fulfillmentCents, { decimals: true })}</td>
+                              <td>{formatEur(m.unit.shippingCents, { decimals: true })}</td>
+                              <td>
+                                <b>{formatEur(m.unit.profitCents, { decimals: true })}</b>{" "}
+                                <span className="muted">(%{m.unit.marginPct})</span>
+                              </td>
+                            </tr>
+                          ),
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
                 <p className="muted">
                   Satış fiyatı ve birim maliyetinizi paylaşırsanız kanal bazında birim kâr hesabını

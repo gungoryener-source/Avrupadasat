@@ -88,7 +88,8 @@ export const legal: ContentPage[] = [
       {
         h2: "Barındırma",
         paragraphs: [
-          "Site ve veritabanı AB içinde (Frankfurt bölgesi) barındırılır. Hizmet sağlayıcılarla veri işleme sözleşmesi (AVV) yapılmıştır. [Sağlayıcı adları]",
+          // TODO(verify): veri merkezi konumu (IONOS Cloud Panel) ve IONOS AVV'nin panelde kabul edilmesi
+          "Site, veritabanı ve e-posta altyapısı AB içinde, Almanya'daki veri merkezlerinde barındırılır. Sağlayıcı: IONOS SE, Elgendorfer Str. 57, 56410 Montabaur, Almanya. Sağlayıcıyla veri işleme sözleşmesi (AVV) yapılır.",
         ],
       },
       {
@@ -103,12 +104,12 @@ export const legal: ContentPage[] = [
             ["Meta Pixel ve Conversions API", "Reklam ölçümü", "Onay"],
             ["CRM ve e-posta altyapısı", "Talep ve müşteri iletişimi", "Sözleşme (m.6/1-b)"],
             [
-              "Barındırma ve veritabanı [sağlayıcı adı]",
+              "Barındırma ve veritabanı (IONOS SE, Almanya)",
               "Sitenin ve müşteri panelinin çalışması (AB içinde)",
               "Sözleşme / meşru menfaat (m.6/1-b, f)",
             ],
             [
-              "E-posta gönderim hizmeti [sağlayıcı adı]",
+              "E-posta gönderim hizmeti (IONOS SE, Almanya)",
               "Talep, teklif, rapor ve bildirim e-postaları",
               "Sözleşme (m.6/1-b)",
             ],

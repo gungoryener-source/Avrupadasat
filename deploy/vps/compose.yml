@@ -25,6 +25,7 @@ x-build-args: &build-args
   CONTACT_WHATSAPP: "${CONTACT_WHATSAPP:-}"
   CONTACT_ADDRESS: "${CONTACT_ADDRESS:-}"
   DEMO_ENVIRONMENT: "${DEMO_ENVIRONMENT:-}"
+  WAREHOUSE_ADDRESS: "${WAREHOUSE_ADDRESS:-}"
 
 x-app: &app
   env_file: .env.production
