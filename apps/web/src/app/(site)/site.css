@@ -2745,3 +2745,108 @@
 .site .dz-card ul {
   padding-left: 18px;
 }
+
+/* ---------- İthalat maliyeti hesaplayıcı ---------- */
+.site .lc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 24px;
+  align-items: start;
+}
+.site .lc fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 22px;
+  min-width: 0;
+}
+.site .lc legend {
+  font-weight: 650;
+  font-size: 17px;
+  margin-bottom: 12px;
+}
+.site .lc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.site .lc-out {
+  position: sticky;
+  top: 96px;
+}
+.site .lc-h {
+  font-size: 20px;
+  margin: 0 0 4px;
+}
+.site .lc-models {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.site .lc-model h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.site .lc-model .tbl {
+  width: 100%;
+  font-size: 14px;
+}
+.site .lc-model td {
+  text-align: right;
+  white-space: nowrap;
+}
+.site .lc-note {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+.site .lc-verdict {
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #fff4e5;
+  border-left: 3px solid #e08a00;
+}
+.site .lc-verdict.good {
+  background: #e8f7ee;
+  border-left-color: #1f9d55;
+}
+.site .lc-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.site .lc-facts dt {
+  font-size: 12px;
+  color: var(--mute);
+}
+.site .lc-facts dd {
+  margin: 2px 0 0;
+  font-weight: 650;
+}
+.site .lc-notes {
+  font-size: 13px;
+  padding-left: 18px;
+  line-height: 1.5;
+}
+.site .lc-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+@media (max-width: 960px) {
+  .site .lc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .site .lc-out {
+    position: static;
+  }
+}
+@media (max-width: 560px) {
+  .site .lc-grid,
+  .site .lc-models,
+  .site .lc-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

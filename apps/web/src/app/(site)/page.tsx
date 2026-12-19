@@ -253,6 +253,9 @@ export default function HomePage() {
               <Link href="/urunum-avrupaya-uygun-mu" className="btn btn-o">
                 Ön kontrol
               </Link>
+              <Link href="/almanya-ithalat-maliyeti-hesaplama" className="btn btn-o">
+                Maliyet hesapla
+              </Link>
               <Link href="#rapor" className="btn">
                 Ücretsiz rapor al
               </Link>

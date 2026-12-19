@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { isDemo } from "@avrupadasat/core/demo";
 import { brand } from "@avrupadasat/core/brand.config";
 import {
@@ -149,6 +150,12 @@ export default function PricesPage() {
             <h2>Aylık maliyetinizi hemen görün</h2>
           </div>
           <Calculator />
+          <p className="note" style={{ marginTop: 16 }}>
+            Gümrük vergisi ve kargo dahil sipariş başına maliyet için:{" "}
+            <Link href="/almanya-ithalat-maliyeti-hesaplama">
+              ithalat maliyeti hesaplayıcı (paket mi, depo mu?)
+            </Link>
+          </p>
           {isDemo() ? (
             <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
               Fiyat listesi sürümü: {PRICE_LIST_VERSION}

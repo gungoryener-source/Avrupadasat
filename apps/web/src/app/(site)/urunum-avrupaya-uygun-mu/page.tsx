@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SitePage } from "@/components/site/SiteChrome";
 import { Suspense } from "react";
 import { TariffLookup, TariffLookupFromQuery } from "@/components/site/TariffLookup";
@@ -34,6 +35,11 @@ export default function WizardPage() {
         <Suspense fallback={<TariffLookup />}>
           <TariffLookupFromQuery />
         </Suspense>
+        <p className="note" style={{ marginTop: 20 }}>
+          Gümrük vergisi, kargo ve depolamanın sipariş başına toplamını görmek için{" "}
+          <Link href="/almanya-ithalat-maliyeti-hesaplama">ithalat maliyeti hesaplayıcısını</Link>{" "}
+          kullanın: Türkiye&apos;den paketle gönderim ile Almanya deposundan satışı karşılaştırır.
+        </p>
       </div>
     </SitePage>
   );

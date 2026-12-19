@@ -75,6 +75,7 @@ export function SiteFooter() {
             <h2 className="site-footer__h">Kurumsal</h2>
             <Link href="/#nasil-calisir">Nasıl çalışır?</Link>
             <Link href="/fiyatlar">Fiyatlandırma</Link>
+            <Link href="/almanya-ithalat-maliyeti-hesaplama">İthalat maliyeti hesaplayıcı</Link>
             <Link href="/dropshipping">Dropshipping</Link>
             <Link href="/tedarikci-ol">Tedarikçi olun</Link>
             <Link href="/rehber">Rehberler</Link>

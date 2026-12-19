@@ -46,6 +46,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     u("/dropshipping", 0.8),
     u("/tedarikci-ol", 0.6),
     u("/urunum-avrupaya-uygun-mu", 0.8),
+    u("/almanya-ithalat-maliyeti-hesaplama", 0.8),
     ...services.map((s) => u(`/${s.slug}`, 0.8, s.updated)),
     u("/rehber", 0.6),
     ...guides.map((g) => u(`/rehber/${g.slug}`, 0.6, g.updated)),
